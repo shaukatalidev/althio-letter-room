@@ -1,0 +1,34 @@
+# Private material: never commit
+flag_pack/
+private/
+*.zip
+
+# Run output (final flag-run logs are added on purpose with `git add -f`)
+run_logs/*
+!run_logs/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+.coverage
+htmlcov/
+
+# Node / web
+node_modules/
+web/dist/
+.vite/
+
+# Env & secrets
+.env
+.env.*
+!.env.example
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/

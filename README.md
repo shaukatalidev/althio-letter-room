@@ -1,0 +1,92 @@
+# The Letter Room
+
+An agent that reads children's letters to Santa and sees each one through to a **booked delivery** or a **clear, kind refusal**, with every wish granted exactly once. It keeps going when services misbehave and workers crash.
+
+Built for the Althio Product Engineer take-home (holiday edition).
+
+- **Agent:** a language model reads each letter, maps it to the catalog, and decides whether to grant it, refuse it or ask an Elf.
+- **Tools:** three simulated services (Stockroom, Workshop, Sleigh). Each can misbehave on demand: slow, error, timeout, rate limit, response lost after commit, worker killed after commit.
+- **Orchestration:** [Hatchet](https://hatchet.run): durable tasks, child tasks, event and timer waits, retries, rate limits, concurrency.
+- **Exactly-once:** deterministic idempotency keys per letter and step, enforced atomically by the simulators. Proven with tests that kill workers mid-run.
+- **Elf's desk:** a web app for the Elf on duty, with an inbox, a letter page (reasoning, steps, live tool-call state) and an approvals queue.
+
+> **Status:** scaffolding. See [`docs/HLD.md`](docs/HLD.md) for the design and the plan.
+
+---
+
+## Architecture (short version)
+
+```
+ Elf's desk (React) ⇄ API (FastAPI, REST + SSE) ⇄ App Postgres (read model, ledger, approvals)
+                         │ trigger runs / push Elf decisions
+                         ▼
+                   Hatchet engine ⇄ Worker(s): letter workflow + tool tasks + LLM
+                                          │ HTTP + Idempotency-Key
+                         ┌────────────────┼────────────────┐
+                     Stockroom sim    Workshop sim     Sleigh sim   → effect logs (*.jsonl)
+```
+
+The full design is in [`docs/HLD.md`](docs/HLD.md).
+
+## Repository layout
+
+```
+letter_room/
+  agent/        LLM letter reading, grant/refuse/ask policy, refusal letters, prompts/
+  workflows/    Hatchet letter workflow (durable) and tool child tasks
+  clients/      HTTP clients for the simulators (idempotency keys, fault handling)
+  api/          FastAPI backend for the Elf's desk (REST + SSE, approvals → Hatchet events)
+  sims/         Stockroom / Workshop / Sleigh simulators + fault controller
+  db/           schema and migrations
+web/            Elf's desk (React + TanStack Router/Query)
+eval/           labelled letter set, eval runner, results/, recorded LLM cassettes/
+tests/          unit/, integration/, crash/ (kill workers mid-run)
+scripts/        pack runner and dev helpers
+transcripts/    exported coding-agent sessions
+run_logs/       effect logs + flag from the final pack run
+docs/           design docs
+```
+
+## Running it
+
+The target is **one documented command from a clean clone**, with a mode that needs no model API key:
+
+```bash
+cp .env.example .env
+make up            # docker compose: hatchet-lite, postgres, sims, worker, api, web  (LLM_MODE=replay)
+make test          # unit + integration
+make crash         # crash tests: SIGKILL workers mid-run, assert exactly-once
+make eval          # run the labelled letter set and print a scorecard
+make flag PACK=... # run a flag pack with faults on, auto-approve, then digest
+```
+
+These commands are being built. This section will be updated as each one lands.
+
+### LLM modes
+
+| `LLM_MODE` | Behaviour |
+|---|---|
+| `replay` (default) | Recorded model responses. No API key needed. |
+| `record` | Calls the live model and saves responses as cassettes |
+| `live` | Calls the live model, records nothing |
+| `fake` | Rule-based stub for unit tests |
+
+## Private material
+
+The flag pack provided for this task is private and is **never committed**. `flag_pack/` and `private/` are gitignored, and a pre-commit hook blocks pack files and their identifiers:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+## Hand-in documents
+
+- [`docs/HLD.md`](docs/HLD.md): high-level design
+- [`DECISIONS.md`](DECISIONS.md): the decisions that mattered, including what I learned about Hatchet
+- [`AI_USAGE.md`](AI_USAGE.md): how I used AI coding tools, with transcripts in [`transcripts/`](transcripts/)
+- [`WORKLOG.md`](WORKLOG.md): where the time went
+- Evaluation results: [`eval/results/`](eval/results/)
+
+## What's left out and why
+
+_To be filled in as the project takes shape._

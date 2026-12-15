@@ -1,0 +1,18 @@
+[project]
+name = "letter-room"
+version = "0.1.0"
+description = "The Letter Room: a Hatchet-orchestrated agent that grants every wish exactly once"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest", "ruff"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["crash: tests that kill workers mid-run (slow, need docker)"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"

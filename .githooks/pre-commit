@@ -1,0 +1,35 @@
+#!/usr/bin/env sh
+# Keep the private flag pack out of the public repo.
+# Enable with: git config core.hooksPath .githooks
+set -e
+
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+
+# 1. Pack files themselves.
+if echo "$staged" | grep -qE '^(flag_pack|private)/|take_home_pack'; then
+  echo "pre-commit: refusing to commit private pack files:" >&2
+  echo "$staged" | grep -E '^(flag_pack|private)/|take_home_pack' >&2
+  exit 1
+fi
+
+# 2. Pack contents (pack id and case refs), read from the local pack if present.
+# Effect logs in run_logs/ are part of the hand-in, so they are exempt.
+pack=${FLAG_PACK_DIR:-flag_pack}
+[ -f "$pack/catalog.json" ] || exit 0
+
+patterns=$(python3 - "$pack" <<'EOF'
+import json, sys, pathlib
+p = pathlib.Path(sys.argv[1])
+out = [json.loads((p / "catalog.json").read_text())["pack_id"]]
+f = p / "flag_letters.jsonl"
+if f.exists():
+    out += [json.loads(l)["case_ref"] for l in f.read_text().splitlines() if l.strip()]
+print("\n".join(out))
+EOF
+)
+
+if git diff --cached -U0 -- . ':!run_logs/' | grep -E '^\+[^+]' | grep -qF "$patterns"; then
+  echo "pre-commit: staged changes contain private pack ids or case refs:" >&2
+  git diff --cached -U0 -- . ':!run_logs/' | grep -E '^\+[^+]' | grep -F "$patterns" | head -5 >&2
+  exit 1
+fi
