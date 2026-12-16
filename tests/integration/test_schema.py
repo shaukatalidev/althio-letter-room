@@ -74,9 +74,11 @@ def test_effect_op_must_match_service(db):
 
 
 def test_cannot_reserve_more_than_stock(db):
-    db.execute("INSERT INTO sim.inventory (sku, name, stock_total) VALUES ('KITE', 'Kite', 1)")
-    db.execute("UPDATE sim.inventory SET reserved = reserved + 1 WHERE sku = 'KITE'")
-    _fails(db, "UPDATE sim.inventory SET reserved = reserved + 1 WHERE sku = 'KITE'")
+    db.execute(
+        "INSERT INTO sim.inventory (sku, name, stock_total) VALUES ('SCHEMA-TEST', 'Kite', 1)"
+    )
+    db.execute("UPDATE sim.inventory SET reserved = reserved + 1 WHERE sku = 'SCHEMA-TEST'")
+    _fails(db, "UPDATE sim.inventory SET reserved = reserved + 1 WHERE sku = 'SCHEMA-TEST'")
 
 
 def test_one_scheduled_fault_per_service_call(db):

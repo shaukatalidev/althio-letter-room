@@ -172,11 +172,17 @@ class ToolCallOutput(BaseModel):
 | Task | retries | backoff | timeout | Extra |
 |---|---|---|---|---|
 | `stockroom_reserve` | 12 | ×2, max 30s | 15s | |
-| `workshop_build` | 12 | ×2, max 30s | 60s | survives `slow` |
+| `workshop_build` | 12 | ×2, max 30s | 45s | survives `slow` (client timeout 30s) |
 | `sleigh_book` | 12 | ×2, max 60s | 15s | `RateLimit(static_key="sleigh-bookings", units=1)`; `rate_limits.put("sleigh-bookings", 6, duration="MINUTE")` |
 | compensations | 12 | ×2, max 30s | 15s | their own keys, e.g. `…:stockroom:release:0` |
 
 Retry budgets include worker crashes (spike 4). Every task is spawned with `child_key=idem_key`.
+
+Implementation: `letter_room/workflows/toolcall.py` (`run_tool_call`, no Hatchet client, unit-testable) and `tools.py` (the six task declarations). Each attempt is recorded in `app.tool_calls` and `app.steps`:
+- An attempt left `in_flight` by a dead worker becomes `abandoned` when the next attempt starts.
+- A `timeout` followed by a `replayed` success is relabelled `lost_response`.
+
+Verified end to end in `tests/hatchet/test_tool_tasks.py` with real Hatchet, simulator processes and a worker subprocess, in a throwaway Hatchet namespace. `RetryAfterError` works on `hatchet-lite`.
 
 | Simulator response | Raised as |
 |---|---|

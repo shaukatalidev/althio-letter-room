@@ -48,3 +48,6 @@ Measured with `scripts/spikes/hatchet_spike.py` against `hatchet-lite` and SDK 2
 - **Seeing an event sent before the wait started needs `scope`** on both the push and the condition, plus `consider_events_since`. Lookback alone missed it.
 - **Trigger idempotency is built in** (`StatusBasedIdempotencyConfig` with a CEL key), which made "one run per letter" a one-liner.
 - **`ctx.put_stream` is deprecated** in favour of `hatchet.streams`.
+- **`RetryAfterError` works on `hatchet-lite`.** A 429's `Retry-After` maps straight onto Hatchet's retry delay.
+- **`HATCHET_CLIENT_NAMESPACE` isolates test runs.** Each test session registers its tasks under a random namespace, so tests never pick up dev workers' runs. The Sleigh rate limit works inside a namespace too.
+- **A worker's lifespan object reaches every task as `ctx.lifespan`.** That's how the DB pool and the simulator client are shared without globals.

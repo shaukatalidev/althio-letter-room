@@ -1,0 +1,147 @@
+"""Real Hatchet + simulator processes + worker subprocesses, in a throwaway Hatchet namespace.
+
+These tests need `docker compose up -d` (Postgres + hatchet-lite) and a HATCHET_CLIENT_TOKEN
+(in the environment or .env). They are skipped otherwise.
+"""
+
+import os
+import socket
+import subprocess
+import sys
+import time
+import uuid
+from pathlib import Path
+
+import httpx
+import pytest
+
+from letter_room.settings import load_dotenv
+
+ROOT = Path(__file__).resolve().parents[2]
+load_dotenv(ROOT / ".env")
+
+# Must be set before anything imports letter_room.workflows.client (it builds the Hatchet client).
+NAMESPACE = f"test_{uuid.uuid4().hex[:8]}"
+os.environ["HATCHET_CLIENT_NAMESPACE"] = NAMESPACE
+
+
+CLIENT_TIMEOUT_S = "2"  # worker's client timeouts in these tests
+SIM_HANG_S = "4"  # longer than the client timeout
+
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def _wait_http(url: str, timeout: float = 20) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            if httpx.get(url, timeout=1).status_code == 200:
+                return
+        except httpx.HTTPError:
+            pass
+        time.sleep(0.2)
+    raise RuntimeError(f"{url} never became healthy")
+
+
+@pytest.fixture(scope="session")
+def hatchet_ready():
+    if not os.environ.get("HATCHET_CLIENT_TOKEN"):
+        pytest.skip("HATCHET_CLIENT_TOKEN not set")
+    try:
+        httpx.get("http://localhost:8888/api/ready", timeout=2).raise_for_status()
+    except httpx.HTTPError as e:
+        pytest.skip(f"hatchet-lite not reachable ({e}). Run `docker compose up -d`.")
+
+
+@pytest.fixture(scope="session")
+def sim_urls(db_url, tmp_path_factory):
+    logs = tmp_path_factory.mktemp("sims")
+    procs, urls = [], {}
+    for service in ("stockroom", "workshop", "sleigh"):
+        port = _free_port()
+        env = {
+            **os.environ,
+            "SERVICE": service,
+            "DATABASE_URL": db_url,
+            "SIM_HANG_S": SIM_HANG_S,
+            "SIM_SLOW_S": "0.5",
+        }
+        procs.append(
+            subprocess.Popen(
+                [
+                    sys.executable,
+                    "-m",
+                    "uvicorn",
+                    "letter_room.sims.app:app",
+                    "--port",
+                    str(port),
+                    "--log-level",
+                    "warning",
+                ],
+                cwd=ROOT,
+                env=env,
+                stdout=(logs / f"{service}.log").open("w"),
+                stderr=subprocess.STDOUT,
+            )
+        )
+        urls[service] = f"http://127.0.0.1:{port}"
+    for url in urls.values():
+        _wait_http(url + "/healthz")
+    yield urls
+    for p in procs:
+        p.kill()
+
+
+class WorkerHarness:
+    """Starts the letter worker as a subprocess and restarts it when it dies."""
+
+    def __init__(self, db_url: str, sim_urls: dict, log_dir: Path) -> None:
+        self.env = {
+            **os.environ,
+            "DATABASE_URL": db_url,
+            "WORKER_NAME": f"{NAMESPACE}-worker",
+            **{f"{s.upper()}_URL": u for s, u in sim_urls.items()},
+            **{f"SIM_TIMEOUT_{s.upper()}_S": CLIENT_TIMEOUT_S for s in sim_urls},
+        }
+        self.log_dir = log_dir
+        self.proc: subprocess.Popen | None = None
+        self.starts = 0
+
+    def start(self) -> None:
+        self.starts += 1
+        log = self.log_dir / f"worker-{self.starts}.log"
+        self.proc = subprocess.Popen(
+            [sys.executable, "-m", "letter_room.workflows.worker"],
+            cwd=ROOT,
+            env=self.env,
+            stdout=log.open("w"),
+            stderr=subprocess.STDOUT,
+        )
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            if "waiting for tasks" in log.read_text():
+                return
+            if self.proc.poll() is not None:
+                raise RuntimeError(f"worker exited during startup:\n{log.read_text()[-2000:]}")
+            time.sleep(0.2)
+        raise RuntimeError(f"worker did not start:\n{log.read_text()[-2000:]}")
+
+    def wait_for_death(self, timeout: float = 60) -> int:
+        return self.proc.wait(timeout=timeout)
+
+    def stop(self) -> None:
+        if self.proc and self.proc.poll() is None:
+            self.proc.kill()
+            self.proc.wait()
+
+
+@pytest.fixture(scope="session")
+def worker(hatchet_ready, db_url, sim_urls, tmp_path_factory):
+    harness = WorkerHarness(db_url, sim_urls, tmp_path_factory.mktemp("worker"))
+    harness.start()
+    yield harness
+    harness.stop()

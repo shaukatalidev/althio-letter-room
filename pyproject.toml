@@ -19,7 +19,10 @@ dev = ["pytest", "ruff"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-markers = ["crash: tests that kill workers mid-run (slow, need docker)"]
+markers = [
+    "crash: tests that kill workers mid-run (slow, need docker)",
+    "hatchet: tests that run tasks on a real Hatchet engine (need docker compose up)",
+]
 
 [tool.ruff]
 line-length = 100

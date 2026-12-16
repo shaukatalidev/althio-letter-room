@@ -62,6 +62,7 @@ class ToolResult:
     call_no: int
     replayed: bool
     latency_ms: int
+    status: int = 200
 
 
 def kill_this_process() -> None:
@@ -121,6 +122,7 @@ class SimClient:
             call_no=body["call_no"],
             replayed=body.get("replayed", False),
             latency_ms=int((time.monotonic() - started) * 1000),
+            status=resp.status_code,
         )
 
 
