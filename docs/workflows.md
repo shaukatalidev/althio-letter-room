@@ -1,0 +1,203 @@
+# Hatchet workflows: spec
+
+The contract for every task: input, output, settings and failure behaviour. Grounded in the spikes below (`scripts/spikes/hatchet_spike.py`, Hatchet SDK 2.1.1 + `hatchet-lite`).
+
+## Spike results (2026-12-16)
+
+| # | Question | Result | Consequence |
+|---|---|---|---|
+| 1a | Does `execution_timeout` count time spent in a durable wait? | **Yes.** A task with a 20s timeout waiting on a 60s sleep was cancelled at 20s → `FAILED`. | `letter` needs a timeout longer than the whole approval ladder plus processing. |
+| 1b | Does a durable wait survive killing the worker *and* restarting the engine? | **Yes.** The event was pushed while no worker was running; the new worker replayed the task (`invocation_count` 2) and woke with the event. | Approval waits can last hours safely. |
+| 2 | What is the event payload called in a `UserEventCondition` expression? | **`input`** (`input.tag == 'x'` matched; `payload.tag` never did). Non-matching waiters stayed asleep. | Filter: `input.approval_id == '<id>'`. |
+| 3 | After a kill, does the replayed parent re-spawn a child with the same `child_key`? | **No.** The replay attaches to the existing child run (one child run id). The child itself **re-executes** if it was killed mid-flight. | Children must be idempotent at the effect level (simulator keys). The parent gets one result. |
+| 4 | How is a SIGKILLed task recovered? | Reassigned to a live worker **~27–28s** after the kill, same task run id, and it **counts as a retry** (`retry_count` 0 → 1). | Tool-task retry budgets include crashes. Crash tests must allow about 30s per kill. |
+| 5 | Is an event pushed *before* the wait starts seen? | Only with **`scope` on both the push and the condition** plus `consider_events_since`. Without a scope, the early event was missed even with lookback. | Push `elf:decision` with `scope=case_ref`; the wait uses the same scope and `consider_events_since=approval.created_at`. |
+
+## Rules for the durable parent
+
+A durable task's code **runs again from the top** on replay. Recorded steps (child spawns, waits) return their stored results, and a different sequence raises `NonDeterminismError`. So the parent may only branch on:
+
+1. its input,
+2. the **frozen plan** (`app.plans`, written once), and
+3. results Hatchet recorded (child outputs, wait results).
+
+Anything that can change between executions, such as "has the Elf already decided?" or "did the expiry update win?", is read **inside a child task**, so its answer is recorded. Every database write in the parent must be idempotent, because it runs again on replay.
+
+Exactly-once never depends on these rules. The simulators' idempotency keys and the frozen plan stop any double effect on their own. The rules keep replays clean and cheap.
+
+## Topology
+
+- One worker type (`letter-worker`), **2 replicas**, running every task below. Killing one leaves the other to pick up reassigned work.
+- `hatchet-lite` in Docker Compose. Hatchet uses its own `hatchet` database on our Postgres server.
+- The outbox dispatcher (letter → `letter` run) lives in the API process, not in Hatchet.
+
+```
+letter (durable)
+ ├─ read_letter ............. LLM
+ ├─ (parent) freeze plan
+ ├─ [ask_elf] open_approval → wait(elf:decision | sleep) ladder → close_approval
+ ├─ [refuse]  write_reply ... LLM
+ ├─ [grant]   per line: stockroom_reserve → workshop_build → sleigh_book
+ │            permanent failure: compensate in reverse, then ask an Elf
+ └─ (parent) finalize
+stuck_sweeper (cron)
+```
+
+## Tasks
+
+Models live in `letter_room/workflows/models.py`. Every task writes its progress to `app.steps`, `app.tool_calls` and `app.events`, so the desk sees it live.
+
+### `letter` (durable task)
+
+```python
+class LetterInput(BaseModel):
+    case_ref: str
+    child_name: str
+    body: str
+    source: Literal["pack", "eval", "manual", "api"]
+
+class LetterResult(BaseModel):
+    case_ref: str
+    outcome: Literal["booked", "refused"]
+    decision: Literal["grant", "refuse", "ask_elf"]
+    sku: str | None
+    approval: ApprovalSummary | None        # id, status, decided_by
+    refs: dict[str, str]                    # reservation / build / booking ids
+```
+
+| Setting | Value | Why |
+|---|---|---|
+| `idempotency` | `StatusBasedIdempotencyConfig(key_expression="input.case_ref")` | One run per letter. A duplicate trigger raises `IdempotencyCollisionError`. |
+| `concurrency` | `ConcurrencyStrategy(expression="input.case_ref", max_runs=1, strategy=CANCEL_NEWEST)` | A second guard |
+| `execution_timeout` | `APPROVAL_DEADLINE + 6h` (30h by default) | Spike 1a |
+| `retries` | 0 | Replay is the recovery mechanism; children do the retrying |
+| `eviction_policy` | ttl 5 min | A letter waiting for an Elf doesn't hold a slot |
+| `additional_metadata` | `{case_ref, source}` | Desk deep links, run filtering |
+
+### `read_letter` (LLM)
+
+```python
+class ReadLetterInput(BaseModel):
+    case_ref: str
+    child_name: str
+    body: str
+    prompt_version: str
+    catalog: list[CatalogItem]              # sku, name
+
+class ReadLetterOutput(BaseModel):
+    reading_id: int
+    items: list[WishItem]                   # sku | None, asked_for, qty
+    category: Category
+    grantable: bool
+    confidence: float
+    refusal_reason: str | None
+    reasoning_summary: str
+    needs_elf_because: str | None
+```
+Settings: `retries=3`, backoff ×2 (max 20s), timeout 60s, LLM concurrency of 4 (`expression="'llm'"`). Spawned with `child_key=f"read:{case_ref}"`.
+
+### Approval ladder: `open_approval`, `close_approval` + waits in the parent
+
+```python
+class OpenApprovalInput(BaseModel):
+    case_ref: str
+    reason_code: str
+    question: str
+    proposed_action: dict
+    context: dict                           # what the Elf will see
+
+class ApprovalHandle(BaseModel):
+    approval_id: UUID
+    created_at: datetime                    # used for consider_events_since
+    remind_at: datetime
+    escalate_at: datetime
+    due_at: datetime
+
+class ElfDecision(BaseModel):               # event `elf:decision`, scope = case_ref
+    approval_id: UUID
+    case_ref: str
+    decision: Literal["approve", "reject"]
+    decided_by: str
+    note: str | None
+
+class CloseApprovalInput(BaseModel):
+    approval_id: UUID
+    reason: Literal["reminder", "escalate", "expire"]
+
+class CloseApprovalOutput(BaseModel):
+    status: Literal["open", "approved", "rejected", "expired"]
+    decided_by: str | None
+```
+
+How the ladder runs:
+1. `open_approval` inserts the row, or returns the existing open one. Its output is recorded, so the timestamps are stable across replays.
+2. The parent waits on `or_(UserEventCondition("elf:decision", expression="input.approval_id == '<id>'", scope=case_ref, consider_events_since=created_at), SleepCondition(until remind_at))`.
+3. On the event, the payload is authoritative. The API only pushes it after its conditional `UPDATE … WHERE status='open'` won.
+4. On a sleep wake, `close_approval(reason=...)` runs as a child, so its answer is recorded. It bumps the escalation level or, at `due_at`, expires the approval, and returns the **final** status. That covers an Elf deciding at the very moment of expiry.
+5. When an approval expires, the letter is **refused** with a kind "we need a little more time" reply, and nothing is built.
+
+### `write_reply` (LLM)
+
+```python
+class WriteReplyInput(BaseModel):
+    case_ref: str
+    child_name: str
+    body: str
+    kind: Literal["refusal", "need_more_time"]
+    reason: str
+
+class WriteReplyOutput(BaseModel):
+    kind: str
+    body: str
+```
+Settings: `retries=3`, timeout 60s. Writes `app.replies` only if no reply exists yet.
+
+### Tool tasks: `stockroom_reserve`, `workshop_build`, `sleigh_book`, plus `stockroom_release`, `workshop_cancel`, `sleigh_cancel`
+
+```python
+class ToolCallInput(BaseModel):
+    case_ref: str
+    line_no: int
+    sku: str
+    qty: int
+    idem_key: str                           # "{case_ref}:{service}:{op}:{line_no}"
+    upstream_ref: str | None                # reservation id → build, build id → book
+
+class ToolCallOutput(BaseModel):
+    external_ref: str
+    replayed: bool                          # the simulator returned its stored answer
+    call_no: int
+```
+
+| Task | retries | backoff | timeout | Extra |
+|---|---|---|---|---|
+| `stockroom_reserve` | 12 | ×2, max 30s | 15s | |
+| `workshop_build` | 12 | ×2, max 30s | 60s | survives `slow` |
+| `sleigh_book` | 12 | ×2, max 60s | 15s | `RateLimit(static_key="sleigh-bookings", units=1)`; `rate_limits.put("sleigh-bookings", 6, duration="MINUTE")` |
+| compensations | 12 | ×2, max 30s | 15s | their own keys, e.g. `…:stockroom:release:0` |
+
+Retry budgets include worker crashes (spike 4). Every task is spawned with `child_key=idem_key`.
+
+| Simulator response | Raised as |
+|---|---|
+| 5xx, client timeout, connection dropped | plain exception → retry with backoff |
+| 429 | `RetryAfterError(after=Retry-After)` |
+| 409 out of stock / key reused with a different payload | `NonRetryableError` → the parent compensates and asks an Elf |
+| kill-worker marker | the process SIGKILLs itself → reassigned about 28s later (spike 4) |
+
+The rate limit value comes from `SLEIGH_BOOKINGS_PER_MINUTE=6` and is shared by the simulator and Hatchet.
+
+### `stuck_sweeper` (cron, every 5 min)
+
+- **Input:** none.
+- **Output:** `{checked: int, retriggered: list[str]}`.
+- **What it does:** finds letters with no outcome whose run is `FAILED` or `CANCELLED` (or missing), and re-triggers them. The idempotency setting makes double-triggering a still-live letter impossible.
+
+## Not used, and why
+
+| Feature | Decision |
+|---|---|
+| DAG workflows with `wait_for` / `skip_if` | Rejected: branches and the approval loop read better as code in a durable parent |
+| `ctx.put_stream` | Deprecated in 2.1. The desk gets updates from `app.events` (LISTEN/NOTIFY → SSE). `hatchet.streams` might be used later to stream the model's reasoning text live. |
+| Embedded engine (`Hatchet.from_embedded`) | Rejected for now: downloads a binary on first use. `hatchet-lite` is the predictable choice for crash tests. |
+| `DynamicDag` | Not needed |
