@@ -33,13 +33,12 @@ Exactly-once never depends on these rules. The simulators' idempotency keys and 
 
 ```
 letter (durable)
- ├─ read_letter ............. LLM
- ├─ (parent) freeze plan
- ├─ [ask_elf] open_approval → wait(elf:decision | sleep) ladder → close_approval
+ ├─ read_letter ............. LLM reading + decide() + freeze plan, one transaction
+ ├─ [ask_elf] open_approval → wait(elf:decision | sleep) ×3 rungs → close_approval
  ├─ [refuse]  write_reply ... LLM
  ├─ [grant]   per line: stockroom_reserve → workshop_build → sleigh_book
- │            permanent failure: compensate in reverse, then ask an Elf
- └─ (parent) finalize
+ │            permanent failure: undo in reverse, then a kind refusal
+ └─ finalize_letter ......... outcome, written once
 stuck_sweeper (cron)
 ```
 
@@ -68,11 +67,18 @@ class LetterResult(BaseModel):
 | Setting | Value | Why |
 |---|---|---|
 | `idempotency` | `StatusBasedIdempotencyConfig(key_expression="input.case_ref")` | One run per letter. A duplicate trigger raises `IdempotencyCollisionError`. |
-| `concurrency` | `ConcurrencyStrategy(expression="input.case_ref", max_runs=1, strategy=CANCEL_NEWEST)` | A second guard |
 | `execution_timeout` | `APPROVAL_DEADLINE + 6h` (30h by default) | Spike 1a |
 | `retries` | 0 | Replay is the recovery mechanism; children do the retrying |
 | `eviction_policy` | ttl 5 min | A letter waiting for an Elf doesn't hold a slot |
 | `additional_metadata` | `{case_ref, source}` | Desk deep links, run filtering |
+
+**Built** (`letter_room/workflows/letter.py`). Differences from the first draft:
+- No `concurrency` setting: the idempotency key already allows one run per letter.
+- The parent's only own writes are **forward-only** status updates (`received → reading → awaiting_elf → granting → booked | refused`). A replay that runs `advance_status('reading')` again after the letter reached `granting` changes nothing and adds no duplicate event.
+- A permanent tool failure (`NonRetryableError`, or retries used up) undoes the steps that returned a reference, newest first, each with its own key (`…:workshop:cancel:0`), then refuses kindly. Asking an Elf to retry is left out: the same keys would only replay the same rejection.
+- A step whose response was never seen can't be undone, because we don't know its reference. With 12 retries, a lost response is always recovered by a replayed answer first.
+
+Verified in `tests/hatchet/test_letter.py`: grant, refuse, Elf approves, Elf rejects, nobody answers (expires after reminder and escalation), a 409 on the booking undone back to zero effects, a worker SIGKILLed after the Workshop or the Sleigh commits (`abandoned → replayed`, net 1/1/1), and a worker killed while the letter waits for an Elf who answers while no worker is running.
 
 ### `read_letter` (LLM)
 
@@ -94,7 +100,9 @@ class ReadLetterOutput(BaseModel):
     reasoning_summary: str
     needs_elf_because: str | None
 ```
-Settings: `retries=3`, backoff ×2 (max 20s), timeout 60s, LLM concurrency of 4 (`expression="'llm'"`). Spawned with `child_key=f"read:{case_ref}"`.
+Settings: `retries=3`, backoff ×2 (max 20s), timeout 60s. Spawned with `child_key=f"read:{case_ref}"`.
+
+**Built:** the task reads the letter, runs `decide()` and freezes the plan **in the same transaction as the reading**, then returns the frozen plan (`ReadLetterOutput{reading_id, plan}`). So the plan the parent branches on is a recorded child result, and the parent never reads the database to decide anything. A re-run (a retry, or a child killed mid-flight) stores a second reading for the desk's history but gets back the first plan. `LLM_MODE=fake` (rule-based, `letter_room/agent/fake.py`) is wired up; the Claude reader is next.
 
 ### Approval ladder: `open_approval`, `close_approval` + waits in the parent
 
@@ -135,6 +143,12 @@ How the ladder runs:
 3. On the event, the payload is authoritative. The API only pushes it after its conditional `UPDATE … WHERE status='open'` won.
 4. On a sleep wake, `close_approval(reason=...)` runs as a child, so its answer is recorded. It bumps the escalation level or, at `due_at`, expires the approval, and returns the **final** status. That covers an Elf deciding at the very moment of expiry.
 5. When an approval expires, the letter is **refused** with a kind "we need a little more time" reply, and nothing is built.
+6. Each rung's sleep is computed from the recorded handle (`remind_at - created_at`, …), never from `now()`, so a replay registers the same waits. Each wait has an explicit `signal_key` (`approval:<id>:<rung>`).
+7. If the `elf:decision` push is lost after the database update won, the letter still learns the answer at its next rung, because `close_approval` returns the approval's real status.
+
+Defaults: remind at 2h, Head Elf at 8h, expire at 24h (`APPROVAL_REMIND_AFTER_S`, `APPROVAL_ESCALATE_AFTER_S`, `APPROVAL_DEADLINE_S`). Tests use 3s / 6s / 9s.
+
+`open_approval` returns the letter's existing approval **whatever its status**. If the worker dies after inserting it and an Elf answers before the retry, the retry finds the answered approval and the wait sees the earlier event (scope + `consider_events_since`).
 
 ### `write_reply` (LLM)
 

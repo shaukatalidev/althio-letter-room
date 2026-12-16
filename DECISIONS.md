@@ -36,6 +36,20 @@ The decisions that mattered: the options considered, why I chose as I did, and w
 ## 9. Sleigh throttled to 6 bookings per minute
 **Chose:** the simulator enforces the limit with real 429s, and a Hatchet rate limit on `sleigh_book` keeps us under it, so bookings queue instead of failing. One config value feeds both.
 
+## 10. The plan is frozen inside `read_letter`, not by the parent
+**Options:** the parent writes the plan after the reading comes back; the reading task freezes it in the same transaction.
+**Chose:** the task. The parent then branches on a recorded child result and never reads the database to decide anything, which is the replay rule at its simplest. A second reading (a retry after a crash) is kept for the desk but returns the first plan.
+
+## 11. Code decides, the model describes
+**Chose:** the reader (model or rules) returns a structured `Reading`. A deterministic `decide()` turns it into grant, refuse or ask-an-Elf, and records which rules fired. Impossible wishes are refused with no counter-offer, because an approved substitute would build something the child never asked for. Only catalog SKUs can reach a plan; the database's foreign key rejects anything else.
+
+## 12. A permanent failure is undone, then kindly refused
+**Options:** undo and ask an Elf; undo and refuse; leave it stuck.
+**Chose:** undo the steps that returned a reference, newest first, then refuse. Asking an Elf to retry would replay the same rejection under the same keys. **Would change my mind:** a real stock-out where an Elf could pick a different toy; that needs a new plan line with its own keys.
+
+## 13. A rule-based reader for no-key mode
+**Chose:** `LLM_MODE=fake` uses keyword overlap with catalog names and short lists of impossible, unsafe and worrying phrases. It lets the whole system run from a clean clone, and the eval will show where it falls short of the model. Tests run on it.
+
 ## What I learned about Hatchet
 
 Measured with `scripts/spikes/hatchet_spike.py` against `hatchet-lite` and SDK 2.1.1. Details are in `docs/workflows.md`.
@@ -51,3 +65,5 @@ Measured with `scripts/spikes/hatchet_spike.py` against `hatchet-lite` and SDK 2
 - **`RetryAfterError` works on `hatchet-lite`.** A 429's `Retry-After` maps straight onto Hatchet's retry delay.
 - **`HATCHET_CLIENT_NAMESPACE` isolates test runs.** Each test session registers its tasks under a random namespace, so tests never pick up dev workers' runs. The Sleigh rate limit works inside a namespace too.
 - **A worker's lifespan object reaches every task as `ctx.lifespan`.** That's how the DB pool and the simulator client are shared without globals.
+- **A failed child reaches the durable parent as `FailedTaskRunExceptionGroup`.** Catching it in the parent is replay-safe: the failure is a recorded result.
+- **Durable waits take an explicit `signal_key`.** Naming each wait (`approval:<id>:<rung>`) makes replays line up even if the code between waits changes shape.

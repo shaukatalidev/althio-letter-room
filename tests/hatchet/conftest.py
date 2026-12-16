@@ -27,6 +27,12 @@ os.environ["HATCHET_CLIENT_NAMESPACE"] = NAMESPACE
 
 CLIENT_TIMEOUT_S = "2"  # worker's client timeouts in these tests
 SIM_HANG_S = "4"  # longer than the client timeout
+# Seconds, not hours: remind, escalate, then expire.
+APPROVAL_LADDER = {
+    "APPROVAL_REMIND_AFTER_S": "3",
+    "APPROVAL_ESCALATE_AFTER_S": "6",
+    "APPROVAL_DEADLINE_S": "9",
+}
 
 
 def _free_port() -> int:
@@ -106,6 +112,8 @@ class WorkerHarness:
             "WORKER_NAME": f"{NAMESPACE}-worker",
             **{f"{s.upper()}_URL": u for s, u in sim_urls.items()},
             **{f"SIM_TIMEOUT_{s.upper()}_S": CLIENT_TIMEOUT_S for s in sim_urls},
+            "LLM_MODE": "fake",
+            **APPROVAL_LADDER,
         }
         self.log_dir = log_dir
         self.proc: subprocess.Popen | None = None

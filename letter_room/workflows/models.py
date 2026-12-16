@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -33,3 +34,119 @@ class ToolCallOutput(BaseModel):
     replayed: bool
     call_no: int
     attempt: int
+
+
+# --- the letter parent -------------------------------------------------------------------
+
+Source = Literal["pack", "eval", "manual", "api"]
+Decision = Literal["grant", "refuse", "ask_elf"]
+
+
+class LetterInput(BaseModel):
+    case_ref: str = Field(min_length=1)
+    child_name: str
+    body: str
+    source: Source = "api"
+
+
+class PlanLine(BaseModel):
+    line_no: int
+    sku: str
+    qty: int
+
+
+class FrozenPlan(BaseModel):
+    """app.plans + app.plan_items as first written. Later readings never change it."""
+
+    decision: Decision
+    reason: str
+    lines: list[PlanLine]
+
+
+class ApprovalSummary(BaseModel):
+    approval_id: str
+    status: str
+    decided_by: str | None = None
+
+
+class LetterResult(BaseModel):
+    case_ref: str
+    outcome: Literal["booked", "refused"]
+    decision: Decision
+    skus: list[str]
+    approval: ApprovalSummary | None = None
+    refs: dict[str, str] = {}
+
+
+# --- agent tasks -------------------------------------------------------------------------
+
+
+class ReadLetterInput(BaseModel):
+    case_ref: str
+    child_name: str
+    body: str
+
+
+class ReadLetterOutput(BaseModel):
+    reading_id: int
+    plan: FrozenPlan  # the frozen plan, which may come from an earlier reading
+
+
+class WriteReplyInput(BaseModel):
+    case_ref: str
+    child_name: str
+    body: str
+    kind: Literal["refusal", "need_more_time", "confirmation"]
+    reason: str
+
+
+class WriteReplyOutput(BaseModel):
+    kind: str
+    body: str
+
+
+# --- approvals ---------------------------------------------------------------------------
+
+
+class OpenApprovalInput(BaseModel):
+    case_ref: str
+    reason_code: str
+    question: str
+    proposed_action: dict
+    context: dict
+
+
+class ApprovalHandle(BaseModel):
+    approval_id: str
+    created_at: datetime
+    remind_at: datetime
+    escalate_at: datetime
+    due_at: datetime
+
+
+class ElfDecision(BaseModel):
+    """Payload of the `elf:decision` event, scope = case_ref. Pushed only after the
+    conditional UPDATE that closed the approval won, so it is authoritative."""
+
+    approval_id: str
+    case_ref: str
+    decision: Literal["approved", "rejected"]
+    decided_by: str
+    note: str | None = None
+
+
+class CloseApprovalInput(BaseModel):
+    approval_id: str
+    reason: Literal["remind", "escalate", "expire"]
+
+
+class CloseApprovalOutput(BaseModel):
+    status: Literal["open", "approved", "rejected", "expired"]
+    decided_by: str | None = None
+
+
+class FinalizeInput(BaseModel):
+    case_ref: str
+    outcome: Literal["booked", "refused"]
+    sku: str | None = None
+    detail: str
