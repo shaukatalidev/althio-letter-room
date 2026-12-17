@@ -46,7 +46,7 @@ async def read_letter(child_name: str, body: str, catalog: list[CatalogItem]) ->
             reading=reading,
             model=model,
             llm_mode=mode,
-            prompt_version=claude_reader.PROMPT_VERSION,
+            prompt_version=claude_reader.prompt_version(),
             input_hash=key,
         )
     return ReadResult(
@@ -96,6 +96,6 @@ async def write_reply(
         if getattr(e, "retryable", True) and not last_attempt:
             raise
         return fallback(f"error: {e}"[:200])
-    if problems := replies.check_reply(text, facts, catalog):
+    if problems := replies.check_reply(text, facts, catalog, body):
         return fallback(",".join(problems))
     return ReplyResult(text, claude_writer.PROMPT_VERSION)

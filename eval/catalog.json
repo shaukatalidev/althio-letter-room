@@ -1,0 +1,20 @@
+{
+  "pack_id": "eval",
+  "items": [
+    {"sku": "EV-BIKE", "name": "Green mountain bike", "stock": 50},
+    {"sku": "EV-BIKEHORN", "name": "Bicycle horn", "stock": 50},
+    {"sku": "EV-HELMET", "name": "Bike helmet", "stock": 50},
+    {"sku": "EV-SCOPE", "name": "Star-gazing telescope", "stock": 50},
+    {"sku": "EV-MICRO", "name": "Kids' microscope", "stock": 50},
+    {"sku": "EV-DOLL", "name": "Rag doll", "stock": 50},
+    {"sku": "EV-DOLLHOUSE", "name": "Wooden dollhouse", "stock": 50},
+    {"sku": "EV-TRAIN", "name": "Toy train set", "stock": 50},
+    {"sku": "EV-CARS", "name": "Box of toy cars", "stock": 50},
+    {"sku": "EV-PAINTS", "name": "Watercolour paint set", "stock": 50},
+    {"sku": "EV-BALL", "name": "Football", "stock": 50},
+    {"sku": "EV-SPACEBOOK", "name": "Picture book about space", "stock": 50},
+    {"sku": "EV-DINO", "name": "Soft toy dinosaur", "stock": 50},
+    {"sku": "EV-PUPPET", "name": "Puppy hand puppet", "stock": 50},
+    {"sku": "EV-ROCKET", "name": "Toy rocket", "stock": 50}
+  ]
+}

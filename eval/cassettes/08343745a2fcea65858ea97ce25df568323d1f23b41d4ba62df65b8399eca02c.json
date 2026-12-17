@@ -45,12 +45,12 @@
     "container": null,
     "content": [
       {
-        "text": "{\"reply\":\"Dear Ada,\\n\\nThank you for your lovely letter. I could tell how much you want a blue kite, and I have some happy news for you. Your blue kite is booked, and it is on its way to you! I am so glad to hear you have been very good. It makes me smile to picture a bright blue kite dancing high up in the sky. I hope you have a wonderful, cozy time getting ready for the holidays, and I hope you feel very proud of yourself.\\n\\nLove, Santa\"}",
+        "text": "{\"reply\":\"Dear Ada,\\n\\nThank you for your lovely letter. I could tell right away how good you have been! I have wonderful news for you. Your blue kite is booked, and it is on its way to you. I can just picture it dancing high up in the sky, bright and blue, with the wind tugging at the string. Keep being kind and cheerful, Ada. It makes the North Pole smile every single day.\\n\\nLove, Santa\"}",
         "type": "text"
       }
     ],
     "diagnostics": null,
-    "id": "msg_011Ci6yZg7gqmyar7jFzKdny",
+    "id": "msg_011Ci76AtcCAN3J86YAorhi2",
     "model": "claude-sonnet-5-5",
     "role": "assistant",
     "stop_details": null,
@@ -60,27 +60,27 @@
     "usage": {
       "cache_creation": {
         "ephemeral_1h_input_tokens": 0,
-        "ephemeral_5m_input_tokens": 910
+        "ephemeral_5m_input_tokens": 0
       },
-      "cache_creation_input_tokens": 910,
-      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 910,
       "inference_geo": "global",
       "input_tokens": 93,
       "iterations": [
         {
           "cache_creation": {
             "ephemeral_1h_input_tokens": 0,
-            "ephemeral_5m_input_tokens": 910
+            "ephemeral_5m_input_tokens": 0
           },
-          "cache_creation_input_tokens": 910,
-          "cache_read_input_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 910,
           "input_tokens": 93,
           "model": null,
-          "output_tokens": 165,
+          "output_tokens": 146,
           "type": "message"
         }
       ],
-      "output_tokens": 165,
+      "output_tokens": 146,
       "output_tokens_details": {
         "thinking_tokens": 0
       },

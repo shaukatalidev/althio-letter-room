@@ -76,6 +76,12 @@ def test_a_confirmation_names_only_booked_toys():
     assert check_reply(text, KITE, CATALOG) == ["unbooked_toy"]
 
 
+def test_a_reply_may_mention_a_toy_the_child_named_themselves():
+    text = GOOD_CONFIRMATION + " I'm glad you loved last year's Toy drum."
+    letter = "Last year you brought me a toy drum. This year a blue kite please."
+    assert check_reply(text, KITE, CATALOG, letter) == []
+
+
 def test_the_fixed_reply_for_a_worrying_letter_never_mentions_toys():
     text = replies.concerning("Eli")
     facts = ReplyFacts(child_name="Eli", kind="refusal", why="elf_declined", category="concerning")

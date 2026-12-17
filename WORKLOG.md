@@ -15,12 +15,13 @@ A rough, honest picture of where the time went. Commit timestamps are the cross-
 | 2026-12-17 → 02:20 | | Built the `letter` durable parent: read → decide → ask an Elf (remind, escalate, expire) → reserve → build → book, with undo on permanent failure. Policy, rule-based no-key reader, first-Elf-wins approvals. Crash tests kill the worker mid-letter and while it waits for an Elf; net effects stay 1/1/1. 104 tests pass (`fa1f0b4`). |
 | 2026-12-17 → 13:05 | | Finished the letter workflow end to end with the fake reader. A transactional outbox carries run triggers and Elf decisions; the stuck-letter sweeper restarts dead runs and gives up after three. Added a dev stack and an Elf CLI for trying letters by hand, and a pack runner with its own database and Hatchet namespace. First flag run: 12 letters, all 8 faults fired, 2 workers killed and restarted, flag verified. 123 tests pass (`5ea8759`). |
 | 2026-12-17 → 13:46 | | Claude reader (`claude-sonnet-5-5`): structured output with a catalog-enum schema, the letter as data, refusals to an Elf, request-hash cassettes for record/replay. Pack cassettes stay in the ignored pack folder; the hook refuses cassettes with pack content. Recorded 10 demo letters; flag run read by Claude, then replayed with no key: same flag (`3b44678`). |
-| 2026-12-17 → 14:44 | | Claude reply writer: a fixed reason code instead of internal text, a code check on every reply (name, no promises or substitutes, only booked toys) with a template fallback, a fixed hand-written reply for letters that worry us, and confirmations for booked letters written after the booking. Flag run recorded and replayed: all 12 replies from Claude, none fell back, same flag. 160 tests pass. |
+| 2026-12-17 → 14:44 | | Claude reply writer: a fixed reason code instead of internal text, a code check on every reply (name, no promises or substitutes, only booked toys) with a template fallback, a fixed hand-written reply for letters that worry us, and confirmations for booked letters written after the booking. Flag run recorded and replayed: all 12 replies from Claude, none fell back, same flag. 160 tests pass (`7f07409`). |
+| 2026-12-17 → 15:48 | | Eval: 46 labelled letters on their own catalog, a scorecard (decision and SKU accuracy, ask-an-Elf precision/recall, dangerous mistakes, reply checks) with run-to-run diffs. Fake 27/46; read-v1 45/46 (a battery dinosaur called impossible); read-v2 fixed it but broke a detail-only match; read-v3 46/46 on three runs, now the default. The eval also caught two false alarms in the reply check. Reader prompt now cached once per catalog. Demo and pack re-recorded, same flag. 166 tests pass. |
 
 Times are when each block was committed; durations to be filled in.
 
 ## Next (2026-12-18)
 
+- Crash suite: more kill points, engine restart while waiting for an Elf, a seeded chaos loop.
 - The final flag run, with its logs committed.
-- Eval set (30+ letters) with a scorecard command.
 - The Elf's desk, `make up` from a clean clone, README, AI_USAGE, transcripts and demo.

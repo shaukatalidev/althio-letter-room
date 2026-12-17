@@ -80,6 +80,21 @@ The decisions that mattered: the options considered, why I chose as I did, and w
 ## 22. Booked letters get a confirmation, after the booking
 **Chose:** the confirmation is written after the outcome is recorded, so it can only describe what the Sleigh actually committed. Adding this step changed the parent's sequence of steps: a letter mid-run while the new code was deployed would hit a `NonDeterminismError` and be restarted by the sweeper, which is safe (frozen plan, simulator keys).
 
+## 23. The reader's prompt was chosen by the eval: read-v1 → v2 → v3
+**Context:** `eval/letters.jsonl` has 46 labelled letters on a catalog unrelated to the pack (`eval/catalog.json`): the HLD's categories, plus 9 letters written to probe weak spots once the first 37 scored perfectly (near misses, negation, last year's present, a sibling, giving presents away, a toy that sounds impossible). `python -m letter_room.evaluate` scores decision and exact-SKU accuracy, ask-an-Elf precision and recall, "dangerous" mistakes (any grant that should have been refused or asked, any toy nobody asked for), and how many replies passed the check.
+**What happened:**
+
+| Prompt | Correct | What changed |
+|---|---|---|
+| fake (rules) | 27/46 | baseline: grants contradictory letters, misses other languages |
+| read-v1 | 45/46 | called "a dinosaur that roars and walks" **impossible** and refused it; it's a real toy, just not our soft one |
+| read-v2 | 45/46 | "a real toy is never impossible; a close-but-different catalog toy → sku null, ask an Elf". Fixed the dinosaur, **broke** "a rag doll with yarn hair" (a detail treated as a different toy) |
+| read-v3 | 46/46 | the rule fires only when the detail **contradicts** the catalog toy; details it doesn't mention still match. Fixed both; no dangerous mistakes in any Claude run |
+
+v3 scored 46/46 on its recorded run and on two more live runs with no letter flipping, so it is the default. Every run is in `eval/results/`, and v1 and v2 still replay from cassettes (`READ_PROMPT=read-v1`).
+**The eval also caught my own check:** two good confirmations fell back because they mentioned last year's present or the toy the child said they didn't want. A reply may now name any toy the child named in their letter. One false alarm remains by choice: "that is not something I can bring" trips the promise rule. A false alarm only swaps in the safe template, and handling negation would open a gap for real promises.
+**Limits:** 46 letters I wrote myself, one catalog, one answer per letter per run. It shows the reader handles the traps I could think of, not that it handles every letter.
+
 ## What I learned about Hatchet
 
 Measured with `scripts/spikes/hatchet_spike.py` against `hatchet-lite` and SDK 2.1.1. Details are in `docs/workflows.md`.

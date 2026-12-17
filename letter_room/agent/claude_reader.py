@@ -12,8 +12,8 @@ from pydantic import ValidationError
 from letter_room.agent import llm
 from letter_room.agent.schema import CatalogItem, Reading
 
-PROMPT_VERSION = "read-v1"
-PROMPT = (Path(__file__).parent / "prompts" / "read_v1.md").read_text()
+DEFAULT_PROMPT = "read-v3"  # chosen by eval: see DECISIONS.md
+PROMPTS = Path(__file__).parent / "prompts"
 DEFAULT_MODEL = "claude-sonnet-5-5"
 EFFORT = "low"  # a classification; raise it if the eval says so
 MAX_TOKENS = 2000
@@ -28,6 +28,11 @@ REFUSAL_REASONS = [
 
 class BadReading(Exception):
     """The model's answer was cut off or didn't fit the schema. Worth retrying."""
+
+
+def prompt_version() -> str:
+    """READ_PROMPT picks the prompt file (read-v2 → prompts/read_v2.md), for comparing in eval."""
+    return os.environ.get("READ_PROMPT") or DEFAULT_PROMPT
 
 
 def model_name() -> str:
@@ -76,7 +81,8 @@ def reading_schema(catalog: list[CatalogItem]) -> dict[str, Any]:
 
 def system_prompt(catalog: list[CatalogItem]) -> str:
     lines = "\n".join(f"{c.sku}: {c.name}" for c in sorted(catalog, key=lambda c: c.sku))
-    return PROMPT.replace("{catalog}", lines)
+    prompt = (PROMPTS / f"{prompt_version().replace('-', '_')}.md").read_text()
+    return prompt.replace("{catalog}", lines)
 
 
 def build_request(body: str, catalog: list[CatalogItem]) -> dict[str, Any]:
@@ -84,13 +90,15 @@ def build_request(body: str, catalog: list[CatalogItem]) -> dict[str, Any]:
     return {
         "model": model_name(),
         "max_tokens": MAX_TOKENS,
-        "system": system_prompt(catalog),
+        # The instructions and catalog are the same for every letter: cache them once.
+        "system": [
+            {"type": "text", "text": system_prompt(catalog), "cache_control": {"type": "ephemeral"}}
+        ],
         "messages": [{"role": "user", "content": f"<letter>\n{body}\n</letter>"}],
         "output_config": {
             "effort": EFFORT,
             "format": {"type": "json_schema", "schema": reading_schema(catalog)},
         },
-        "cache_control": {"type": "ephemeral"},
         "betas": [llm.FALLBACK_BETA],
         "fallbacks": "default",
     }

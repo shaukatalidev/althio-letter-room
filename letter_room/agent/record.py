@@ -17,9 +17,9 @@ import sys
 from pathlib import Path
 
 from letter_room.agent import claude_reader, llm, reader
-from letter_room.agent.policy import decide
+from letter_room.agent.policy import Plan, decide
 from letter_room.agent.replies import ReplyFacts
-from letter_room.agent.schema import CatalogItem
+from letter_room.agent.schema import CatalogItem, Reading
 from letter_room.settings import load_dotenv
 
 DEMO_CATALOG = Path(__file__).resolve().parents[1] / "demo_catalog.json"
@@ -34,6 +34,25 @@ def load_catalog(path: Path) -> list[CatalogItem]:
 
 def load_letters(path: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+
+
+def reply_facts(
+    letter: dict, reading: Reading, plan: Plan, names: dict[str, str]
+) -> ReplyFacts | None:
+    """The reply a letter gets straight after reading, as if granted letters were booked.
+    None when it waits for an Elf (a worrying letter still gets its fixed reply)."""
+    if plan.decision == "ask_elf" and reading.category != "concerning":
+        return None
+    granted = plan.decision == "grant"
+    return ReplyFacts(
+        child_name=letter.get("child") or letter["child_name"],
+        kind="confirmation" if granted else "refusal",
+        why="booked" if granted else "policy",
+        category=reading.category,
+        refusal_reason=reading.refusal_reason,
+        asked_for=[i.asked_for for i in reading.items],
+        toys=[f"{i.qty} × {names[i.sku]}" if i.qty > 1 else names[i.sku] for i in plan.items],
+    )
 
 
 async def run(letters: list[dict], catalog: list[CatalogItem], mode: str, replies: bool) -> int:
@@ -59,22 +78,9 @@ async def run(letters: list[dict], catalog: list[CatalogItem], mode: str, replie
             )
             if not replies:
                 return out
-            if plan.decision == "ask_elf" and reading.category != "concerning":
+            facts = reply_facts(letter, reading, plan, names)
+            if facts is None:
                 return out + f"\n{'':<15}(the reply waits for an Elf)"
-            kind, why = (
-                ("confirmation", "booked") if plan.decision == "grant" else ("refusal", "policy")
-            )
-            facts = ReplyFacts(
-                child_name=letter.get("child") or letter["child_name"],
-                kind=kind,
-                why=why,
-                category=reading.category,
-                refusal_reason=reading.refusal_reason,
-                asked_for=[i.asked_for for i in reading.items],
-                toys=[
-                    f"{i.qty} × {names[i.sku]}" if i.qty > 1 else names[i.sku] for i in plan.items
-                ],
-            )
             reply = await reader.write_reply(facts, letter["body"], catalog)
         if reply.fallback:
             failures += 1
@@ -100,7 +106,7 @@ def main(argv: list[str] | None = None) -> int:
     letters = load_letters(args.letters)
     print(
         f"{len(letters)} letters, {len(catalog)} catalog items, model {claude_reader.model_name()}"
-        f", prompt {claude_reader.PROMPT_VERSION}, LLM_MODE={args.llm}, cassettes in "
+        f", prompt {claude_reader.prompt_version()}, LLM_MODE={args.llm}, cassettes in "
         f"{llm.cassette_dir()}\n"
     )
     failures = asyncio.run(run(letters, catalog, args.llm, args.replies))

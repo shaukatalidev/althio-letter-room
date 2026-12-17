@@ -78,6 +78,9 @@ python -m letter_room.cli fault workshop kill_worker_after_commit   # next call 
 python -m letter_room.agent.record eval/demo_letters.jsonl --replies   # read and reply with Claude, save cassettes
 python scripts/run_pack.py --llm record    # first flag run: reads the pack with Claude (needs ANTHROPIC_API_KEY)
 python scripts/run_pack.py                 # later flag runs: replays those readings, no key
+python -m letter_room.evaluate             # score the reader on 46 labelled letters (replay, no key)
+python -m letter_room.evaluate --reader fake      # the rule-based baseline
+READ_PROMPT=read-v1 python -m letter_room.evaluate   # an older prompt, from its cassettes
 pytest                                     # unit, integration, and Hatchet tests
 RUN_LIVE=1 pytest -m live                  # a few letters against the real model
 ```

@@ -84,8 +84,11 @@ LINKS = r"https?://|www\.|\b\S+@\S+\.\w+"
 MIN_WORDS, MAX_WORDS = 15, 250
 
 
-def check_reply(text: str, facts: ReplyFacts, catalog: list[CatalogItem]) -> list[str]:
-    """The rules a reply broke; empty when it may be sent."""
+def check_reply(
+    text: str, facts: ReplyFacts, catalog: list[CatalogItem], letter: str = ""
+) -> list[str]:
+    """The rules a reply broke; empty when it may be sent. `letter` is the child's letter:
+    a toy the child named themselves ("you loved last year's train set") may be mentioned."""
     problems: list[str] = []
     low = text.lower()
     words = len(text.split())
@@ -99,9 +102,9 @@ def check_reply(text: str, facts: ReplyFacts, catalog: list[CatalogItem]) -> lis
         problems.append("sku")
     if facts.kind != "confirmation" and any(re.search(p, low) for p in PROMISES):
         problems.append("promise")
-    # A catalog toy may only be named if it is one of this letter's toys (or, on a refusal,
-    # in the child's own words). Anything else is a substitute or a toy that wasn't booked.
-    allowed = " ".join(facts.toys + ([] if facts.kind == "confirmation" else facts.asked_for))
+    # A catalog toy may only be named if it is one of this letter's toys or the child named it.
+    # Anything else is a substitute (on a refusal) or a toy that wasn't booked.
+    allowed = " ".join([*facts.toys, *facts.asked_for, letter])
     named = {c.name.lower() for c in catalog if c.name.lower() in low}
     if any(n not in allowed.lower() for n in named):
         problems.append("unbooked_toy" if facts.kind == "confirmation" else "substitute")
