@@ -60,6 +60,16 @@ The decisions that mattered: the options considered, why I chose as I did, and w
 ## 16. The pack runner isolates each run
 **Chose:** its own database and a fresh Hatchet namespace per run, with the real worker processes under a supervisor (the pack's kill faults SIGKILL them). `outcomes.jsonl` is exported from `app.outcomes`, which is write-once, so each letter has exactly one line however many times its workflow replayed.
 
+## 17. The Claude reader answers in JSON, not a tool call
+**Options:** a forced tool call; structured output (`output_config.format`) with a JSON schema.
+**Chose:** structured output. Sonnet 5.5 rejects a forced `tool_choice`, and all we want back is one `Reading`. The schema is built from the current catalog, so `sku` is an enum of real SKUs or null and the model can't invent a toy. Pydantic re-checks what the API can't enforce (`confidence` in 0..1, `qty >= 1`). Sonnet 5.5 also rejects `temperature`, so repeatable runs come from the enum and from cassettes, not from sampling settings.
+
+## 18. Cassettes are keyed by the whole request, and a miss is an error
+**Chose:** the key is sha256 of the full request: model, prompt, catalog, schema and letter. Changing any of them misses the old cassette, and replay fails loudly instead of answering with a stale reading; that keeps eval comparisons honest. A miss is a `NonRetryableError`; the sweeper's restarts and then an Elf take it from there. The pack's cassettes hold its letters, so they live in `flag_pack/cassettes/` (ignored) and the pre-commit hook refuses any committed cassette that contains a pack SKU or letter.
+
+## 19. When the model won't read a letter, an Elf does
+**Chose:** requests opt into server-side fallback (`fallbacks: "default"`), so a declined request is retried on another model inside the same call. If the answer is still a refusal, the reading is `concerning` with `needs_elf_because` set, which `decide()` always sends to an Elf. A refusal never becomes an automatic grant or an automatic "no".
+
 ## What I learned about Hatchet
 
 Measured with `scripts/spikes/hatchet_spike.py` against `hatchet-lite` and SDK 2.1.1. Details are in `docs/workflows.md`.

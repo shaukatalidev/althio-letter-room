@@ -305,7 +305,7 @@ althio-letter-room/
 | Risk | Mitigation |
 |---|---|
 | Hatchet lite behaves unexpectedly on kill/replay | Correctness never depends on it (idempotency keys + ledger). Spike first. |
-| LLM non-determinism changes outcomes between runs | The enum-constrained schema and temperature 0 keep it stable. The flag run uses recorded responses, verified once in live mode. |
+| LLM non-determinism changes outcomes between runs | The enum-constrained schema keeps it stable (Sonnet 5.5 doesn't take `temperature`). The flag run uses recorded responses, verified once in live mode. |
 | Fault counter drift (health checks counting as calls) | Health checks go on a separate `/healthz` that is not counted. Only business calls are counted. |
 | Worker supervisor restart races in tests | The harness owns the worker process lifecycle explicitly |
 | Leaking the private pack | `.gitignore` + a pre-commit check that blocks `flag_pack/` and the pack id string |

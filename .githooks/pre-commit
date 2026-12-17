@@ -33,3 +33,26 @@ if git diff --cached -U0 -- . ':!run_logs/' | grep -E '^\+[^+]' | grep -qF "$pat
   git diff --cached -U0 -- . ':!run_logs/' | grep -E '^\+[^+]' | grep -F "$patterns" | head -5 >&2
   exit 1
 fi
+
+# 3. Cassettes hold whole letters and the catalog, so none may come from the pack.
+# The pack's own cassettes live in flag_pack/cassettes/, which is ignored.
+cassettes=$(echo "$staged" | grep -E '(^|/)cassettes/.*\.json$' || true)
+[ -n "$cassettes" ] || exit 0
+leaks=$(python3 - "$pack" $cassettes <<'PY'
+import json, pathlib, subprocess, sys
+p = pathlib.Path(sys.argv[1])
+needles = [i["sku"] for i in json.loads((p / "catalog.json").read_text())["items"]]
+f = p / "flag_letters.jsonl"
+if f.exists():
+    needles += [json.loads(l)["body"][:40] for l in f.read_text().splitlines() if l.strip()]
+for path in sys.argv[2:]:
+    staged = subprocess.run(["git", "show", f":{path}"], capture_output=True, text=True).stdout
+    if any(n and n in staged for n in needles):
+        print(path)
+PY
+)
+if [ -n "$leaks" ]; then
+  echo "pre-commit: these cassettes contain pack letters or SKUs:" >&2
+  echo "$leaks" >&2
+  exit 1
+fi

@@ -63,7 +63,7 @@ def test_run_pack_finishes_every_letter_and_fires_every_fault(hatchet_ready, tmp
     try:
         out = subprocess.run(
             [sys.executable, "scripts/run_pack.py", "--pack", str(pack), "--logs", str(logs)]
-            + ["--db", db_name, "--timeout", "300"],
+            + ["--db", db_name, "--timeout", "300", "--llm", "fake"],
             cwd=ROOT,
             capture_output=True,
             text=True,

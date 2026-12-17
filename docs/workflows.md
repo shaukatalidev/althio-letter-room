@@ -102,7 +102,7 @@ class ReadLetterOutput(BaseModel):
 ```
 Settings: `retries=3`, backoff ×2 (max 20s), timeout 60s. Spawned with `child_key=f"read:{case_ref}"`.
 
-**Built:** the task reads the letter, runs `decide()` and freezes the plan **in the same transaction as the reading**, then returns the frozen plan (`ReadLetterOutput{reading_id, plan}`). So the plan the parent branches on is a recorded child result, and the parent never reads the database to decide anything. A re-run (a retry, or a child killed mid-flight) stores a second reading for the desk's history but gets back the first plan. `LLM_MODE=fake` (rule-based, `letter_room/agent/fake.py`) is wired up; the Claude reader is next.
+**Built:** the task reads the letter, runs `decide()` and freezes the plan **in the same transaction as the reading**, then returns the frozen plan (`ReadLetterOutput{reading_id, plan}`). So the plan the parent branches on is a recorded child result, and the parent never reads the database to decide anything. A re-run (a retry, or a child killed mid-flight) stores a second reading for the desk's history but gets back the first plan. The reader is picked by `LLM_MODE`: `fake` (rule-based, `letter_room/agent/fake.py`), or Claude (`letter_room/agent/claude_reader.py`) in `live`, `record` or `replay`. Claude answers with structured output against a schema built from the catalog (`sku` is an enum of real SKUs or null). A missing cassette or a 4xx from the API is a `NonRetryableError`; 429s, 5xx and malformed or cut-off answers are retried. A model that declines to read a letter produces a `concerning` reading, so an Elf reads it.
 
 ### Approval ladder: `open_approval`, `close_approval` + waits in the parent
 

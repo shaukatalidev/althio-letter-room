@@ -75,18 +75,21 @@ python -m letter_room.cli approvals        # what's waiting for an Elf
 python -m letter_room.cli approve NP-L1234 # or --reject
 python -m letter_room.cli fault workshop kill_worker_after_commit   # next call misbehaves
 
-python scripts/run_pack.py --pack flag_pack/ --logs run_logs/   # the flag run
+python -m letter_room.agent.record eval/demo_letters.jsonl   # read letters with Claude, save cassettes
+python scripts/run_pack.py --llm record    # first flag run: reads the pack with Claude (needs ANTHROPIC_API_KEY)
+python scripts/run_pack.py                 # later flag runs: replays those readings, no key
 pytest                                     # unit, integration, and Hatchet tests
+RUN_LIVE=1 pytest -m live                  # a few letters against the real model
 ```
 
 ### LLM modes
 
 | `LLM_MODE` | Behaviour |
 |---|---|
-| `replay` (default) | Recorded model responses. No API key needed. |
-| `record` | Calls the live model and saves responses as cassettes |
-| `live` | Calls the live model, records nothing |
-| `fake` | Rule-based stub for unit tests |
+| `replay` | Recorded model responses from `eval/cassettes/` (the pack's: `flag_pack/cassettes/`). No API key needed. A letter with no cassette fails rather than guessing. |
+| `record` | Calls Claude (`LLM_MODEL`, default `claude-sonnet-5-5`) and saves each response as a cassette |
+| `live` | Calls Claude, records nothing |
+| `fake` | Rule-based reader, no key, no cassettes. The dev stack and the tests use it by default. |
 
 ## Private material
 

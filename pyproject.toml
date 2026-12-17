@@ -5,6 +5,7 @@ description = "The Letter Room: a Hatchet-orchestrated agent that grants every w
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "anthropic>=2.22",
     "fastapi>=0.115",
     "hatchet-sdk>=2.1",
     "httpx>=0.28",
@@ -20,6 +21,7 @@ dev = ["pytest", "ruff"]
 testpaths = ["tests"]
 pythonpath = ["."]
 markers = [
+    "live: tests that call the Claude API (need ANTHROPIC_API_KEY, cost a little)",
     "crash: tests that kill workers mid-run (slow, need docker)",
     "hatchet: tests that run tasks on a real Hatchet engine (need docker compose up)",
 ]

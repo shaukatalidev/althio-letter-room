@@ -1,6 +1,6 @@
 """Entry points the workflow calls: read a letter, write a reply. LLM_MODE picks the engine.
 
-fake    rule-based, no API key (the default until the model reader lands)
+fake    rule-based, no API key
 live    calls Claude
 record  calls Claude and saves each response to a cassette
 replay  answers from the cassette, no API key
@@ -11,7 +11,7 @@ import json
 import os
 from dataclasses import dataclass
 
-from letter_room.agent import fake
+from letter_room.agent import claude_reader, fake
 from letter_room.agent.schema import CatalogItem, Reading
 
 MODES = ("fake", "live", "record", "replay")
@@ -40,7 +40,14 @@ def input_hash(*parts: object) -> str:
 async def read_letter(child_name: str, body: str, catalog: list[CatalogItem]) -> ReadResult:
     mode = llm_mode()
     if mode != "fake":
-        raise NotImplementedError(f"LLM_MODE={mode} is not wired up yet; use LLM_MODE=fake")
+        reading, model, key = await claude_reader.read(body, catalog, mode)
+        return ReadResult(
+            reading=reading,
+            model=model,
+            llm_mode=mode,
+            prompt_version=claude_reader.PROMPT_VERSION,
+            input_hash=key,
+        )
     return ReadResult(
         reading=fake.read(body, catalog),
         model=fake.FAKE_MODEL,

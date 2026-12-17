@@ -12,6 +12,7 @@ from hatchet_sdk import (
     Context,
     DurableContext,
     EvictionPolicy,
+    NonRetryableError,
     SleepCondition,
     StatusBasedIdempotencyConfig,
     UserEventCondition,
@@ -19,7 +20,7 @@ from hatchet_sdk import (
 )
 from hatchet_sdk.exceptions import FailedTaskRunExceptionGroup, TaskRunError
 
-from letter_room.agent import reader
+from letter_room.agent import llm, reader
 from letter_room.agent.policy import decide
 from letter_room.approvals import ELF_DECISION_EVENT
 from letter_room.workflows import letter_db as db
@@ -80,7 +81,14 @@ async def read_letter(input: ReadLetterInput, ctx: Context) -> ReadLetterOutput:
     async with deps.pool.connection() as conn:
         await db.set_step(conn, input.case_ref, "read", "running")
         catalog = await db.load_catalog(conn)
-    result = await reader.read_letter(input.child_name, input.body, catalog)
+    try:
+        result = await reader.read_letter(input.child_name, input.body, catalog)
+    except llm.CassetteMiss as e:
+        raise NonRetryableError(str(e)) from e
+    except llm.LLMCallError as e:
+        if not e.retryable:
+            raise NonRetryableError(str(e)) from e
+        raise
     plan = decide(result.reading, {c.sku for c in catalog})
     async with deps.pool.connection() as conn:
         reading_id, frozen = await db.save_reading_and_freeze(
