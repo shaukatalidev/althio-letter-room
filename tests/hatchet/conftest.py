@@ -99,7 +99,10 @@ class WorkerHarness:
             **{f"SIM_TIMEOUT_{s.upper()}_S": CLIENT_TIMEOUT_S for s in sim_urls},
             "LLM_MODE": "fake",
             **APPROVAL_LADDER,
+            # Absent unless a crash test arms a failpoint (letter_room/failpoints.py).
+            "FAILPOINT_FILE": str(log_dir / "failpoint"),
         }
+        self.failpoint_file = log_dir / "failpoint"
         self.log_dir = log_dir
         self.proc: subprocess.Popen | None = None
         self.starts = 0
@@ -125,6 +128,14 @@ class WorkerHarness:
 
     def wait_for_death(self, timeout: float = 60) -> int:
         return self.proc.wait(timeout=timeout)
+
+    def arm_failpoint(self, name: str) -> None:
+        from letter_room.failpoints import arm
+
+        arm(self.failpoint_file, name)
+
+    def disarm_failpoint(self) -> None:
+        self.failpoint_file.unlink(missing_ok=True)
 
     def stop(self) -> None:
         if self.proc and self.proc.poll() is None:

@@ -24,7 +24,11 @@ markers = [
     "live: tests that call the Claude API (need ANTHROPIC_API_KEY, cost a little)",
     "crash: tests that kill workers mid-run (slow, need docker)",
     "hatchet: tests that run tasks on a real Hatchet engine (need docker compose up)",
+    "chaos: seeded random worker kills across many letters (opt-in: pytest -m crash or -m chaos)",
+    "engine: restarts the hatchet-lite container (opt-in: pytest -m engine)",
 ]
+# Plain `pytest` leaves out the slow chaos loop and the engine restart; `-m ...` replaces this.
+addopts = "-m 'not chaos and not engine'"
 
 [tool.ruff]
 line-length = 100

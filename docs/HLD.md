@@ -250,6 +250,7 @@ Letter status, as the Elf sees it: `New → Reading → Needs you / Waiting on W
 | Integration | Each fault type → the expected end state |
 | **Crash tests (req 3)** | `pytest -m crash`: start engine + sims + worker subprocess, trigger N letters, **SIGKILL the worker** at a parametrised point (before each tool call, after the sim commits before the response, while waiting on approval, during finalize), restart it, wait for all letters to finish, then assert from the **sim effect logs**: booked ⇒ net 1/1/1, refused ⇒ 0/0/0, every letter terminal, `outcomes` written exactly once. Plus a randomised chaos loop (kill every k seconds) with a seed. |
 | Approval durability | Letter waits for an Elf → kill worker *and* restart the engine → approve → it completes |
+| *As built* | All of the above; kill points, the failpoint mechanism and the chaos loop are in docs/workflows.md, "Crash suite" |
 | Flag regression | `make flag` runs the pack end to end in replay mode and asserts that `digest.py` prints no warnings (the pack itself stays outside the public repo) |
 
 ---
@@ -270,7 +271,7 @@ althio-letter-room/
     db/          migrations
   web/           React desk
   eval/          letters.jsonl, run.py, results/, cassettes/
-  tests/         unit/, integration/, crash/
+  tests/         unit/, integration/, hatchet/ (crash + chaos)
   scripts/       run_pack.py (reset → ingest → auto-approve → wait → digest)
   transcripts/   exported coding-agent sessions
   flag_pack/     ← .gitignored

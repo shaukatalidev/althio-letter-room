@@ -95,6 +95,13 @@ v3 scored 46/46 on its recorded run and on two more live runs with no letter fli
 **The eval also caught my own check:** two good confirmations fell back because they mentioned last year's present or the toy the child said they didn't want. A reply may now name any toy the child named in their letter. One false alarm remains by choice: "that is not something I can bring" trips the promise rule. A false alarm only swaps in the safe template, and handling negation would open a gap for real promises.
 **Limits:** 46 letters I wrote myself, one catalog, one answer per letter per run. It shows the reader handles the traps I could think of, not that it handles every letter.
 
+## 24. Crash tests kill the worker at named failpoints in our own code
+**Context:** the simulators can kill the worker only straight after one of their own calls commits. The other dangerous moments are inside our tasks: after the reading is saved, after the outcome is recorded, after the reply is saved, in the parent before the first effect.
+**Chose:** `crash_here("read_letter:after_save")` calls in the workflow code. They do nothing unless the worker was started with `FAILPOINT_FILE`; a test writes a name there, and the first worker to reach it deletes the file and SIGKILLs itself.
+**Why:** deterministic. Killing on a timer either misses the moment or makes the test flaky, and a test that depends on timing can pass without ever hitting the point it names. The file is deleted before the kill, so it fires once and the replay runs straight through.
+**Cost:** four one-line calls in production code. With the variable unset, each is one `os.environ.get`. Nothing in the deployment sets it.
+**And a chaos loop on top**, seeded and opt-in, for the moments I didn't think to name. It fails if no kill landed on work in progress, so a quiet run can't pass by accident.
+
 ## What I learned about Hatchet
 
 Measured with `scripts/spikes/hatchet_spike.py` against `hatchet-lite` and SDK 2.1.1. Details are in `docs/workflows.md`.

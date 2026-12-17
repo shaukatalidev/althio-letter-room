@@ -40,7 +40,7 @@ letter_room/
   db/           schema and migrations
 web/            Elf's desk (React + TanStack Router/Query)
 eval/           labelled letter set, eval runner, results/, recorded LLM cassettes/
-tests/          unit/, integration/, crash/ (kill workers mid-run)
+tests/          unit/, integration/, hatchet/ (real engine, incl. crash tests and chaos)
 scripts/        pack runner and dev helpers
 transcripts/    exported coding-agent sessions
 run_logs/       effect logs + flag from the final pack run
@@ -82,6 +82,8 @@ python -m letter_room.evaluate             # score the reader on 46 labelled let
 python -m letter_room.evaluate --reader fake      # the rule-based baseline
 READ_PROMPT=read-v1 python -m letter_room.evaluate   # an older prompt, from its cassettes
 pytest                                     # unit, integration, and Hatchet tests
+pytest -m crash                            # kill workers mid-letter + a seeded chaos loop
+pytest -m engine                           # also restart hatchet-lite while a letter waits
 RUN_LIVE=1 pytest -m live                  # a few letters against the real model
 ```
 

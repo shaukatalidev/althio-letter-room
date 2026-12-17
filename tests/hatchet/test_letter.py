@@ -5,7 +5,6 @@ Checks the outcome on record, what the simulators actually committed, and the re
 
 import time
 
-import httpx
 import pytest
 
 from letter_room import approvals
@@ -143,47 +142,3 @@ def test_permanent_failure_after_build_is_undone(wf, db_url, new_letter):
         ("workshop", "cancel"),
         ("stockroom", "release"),
     ]
-
-
-@pytest.mark.crash
-@pytest.mark.parametrize(("service", "net"), [("workshop", (1, 1, 1)), ("sleigh", (1, 1, 1))])
-def test_worker_killed_mid_letter_books_exactly_once(
-    wf, worker, db_url, sim_urls, new_letter, service, net
-):
-    body = "A blue kite please"
-    ref = new_letter(body)
-    httpx.post(
-        sim_urls[service] + "/admin/faults", json={"fault": "kill_worker_after_commit"}
-    ).raise_for_status()
-    run = wf.letter.run(letter_input(ref, body), wait_for_result=False)
-    assert worker.wait_for_death(timeout=60) == -9  # parent and tool task die together
-    worker.start()
-    out = run.result()
-    out = out if isinstance(out, dict) else out.model_dump()
-    assert out["outcome"] == "booked"
-    assert net_effects(db_url, ref) == net
-    with connect(db_url) as conn:
-        states = [
-            r["state"]
-            for r in conn.execute(
-                "SELECT state FROM app.tool_calls WHERE case_ref = %s AND service = %s ORDER BY id",
-                (ref, service),
-            ).fetchall()
-        ]
-    assert states == ["abandoned", "replayed"]
-
-
-@pytest.mark.crash
-def test_approval_survives_the_worker_dying_while_it_waits(wf, worker, db_url, new_letter):
-    body = "Please may I have two toy drums, one for my brother"
-    ref = new_letter(body)
-    run = wf.letter.run(letter_input(ref, body), wait_for_result=False)
-    approval_id = wait_for_approval(db_url, ref)
-    worker.stop()  # SIGKILL while the letter is parked on the Elf
-    with connect(db_url) as conn:
-        assert approvals.decide(conn, approval_id, "approved", "pip").won  # no worker running
-    worker.start()
-    out = run.result()
-    out = out if isinstance(out, dict) else out.model_dump()
-    assert (out["outcome"], out["approval"]["status"]) == ("booked", "approved")
-    assert net_effects(db_url, ref) == (2, 2, 2)

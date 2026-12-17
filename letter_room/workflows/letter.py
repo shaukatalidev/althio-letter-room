@@ -24,6 +24,7 @@ from letter_room.agent import llm, reader
 from letter_room.agent.policy import decide
 from letter_room.agent.replies import ReplyKind, ReplyWhy
 from letter_room.approvals import ELF_DECISION_EVENT
+from letter_room.failpoints import crash_here
 from letter_room.workflows import letter_db as db
 from letter_room.workflows.client import hatchet
 from letter_room.workflows.models import (
@@ -110,6 +111,7 @@ async def read_letter(input: ReadLetterInput, ctx: Context) -> ReadLetterOutput:
             "done",
             {"decision": frozen.decision, "reason": frozen.reason},
         )
+    crash_here("read_letter:after_save")
     return ReadLetterOutput(reading_id=reading_id, plan=frozen)
 
 
@@ -131,6 +133,7 @@ async def write_reply(input: WriteReplyInput, ctx: Context) -> WriteReplyOutput:
         kind, body = await db.save_reply(
             conn, input.case_ref, input.kind, result.text, result.prompt_version, result.fallback
         )
+    crash_here("write_reply:after_save")
     return WriteReplyOutput(kind=kind, body=body, prompt_version=result.prompt_version)
 
 
@@ -172,6 +175,7 @@ async def finalize_letter(input: FinalizeInput, ctx: Context) -> FinalizeInput:
         outcome = await db.record_outcome(
             conn, input.case_ref, input.outcome, input.sku, input.detail
         )
+    crash_here("finalize:after_outcome")
     return input.model_copy(update={"outcome": outcome})
 
 
@@ -219,6 +223,7 @@ async def letter(input: LetterInput, ctx: DurableContext) -> LetterResult:
             )
 
     await _status(ctx, ref, "granting", "Making the toy")
+    crash_here("letter:before_effects")
     refs: dict[str, str] = {}
     done: list[tuple[int, str, str]] = []  # (line_no, step, external_ref) for compensation
     try:

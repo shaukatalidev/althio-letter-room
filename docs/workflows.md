@@ -79,7 +79,34 @@ class LetterResult(BaseModel):
 - A permanent tool failure (`NonRetryableError`, or retries used up) undoes the steps that returned a reference, newest first, each with its own key (`…:workshop:cancel:0`), then refuses kindly. Asking an Elf to retry is left out: the same keys would only replay the same rejection.
 - A step whose response was never seen can't be undone, because we don't know its reference. With 12 retries, a lost response is always recovered by a replayed answer first.
 
-Verified in `tests/hatchet/test_letter.py`: grant, refuse, Elf approves, Elf rejects, nobody answers (expires after reminder and escalation), a 409 on the booking undone back to zero effects, a worker SIGKILLed after the Workshop or the Sleigh commits (`abandoned → replayed`, net 1/1/1), and a worker killed while the letter waits for an Elf who answers while no worker is running.
+Verified in `tests/hatchet/test_letter.py`: grant, refuse, Elf approves, Elf rejects, nobody answers (expires after reminder and escalation), and a 409 on the booking undone back to zero effects. Crashes are in the next section.
+
+### Crash suite
+
+Every test kills the worker straight after something commits, restarts it, and ends with the same check: the simulators' own effect records net out to the outcome (booked ⇒ n/n/n, refused ⇒ 0/0/0), exactly one `outcome.recorded` and one `reply.written` event, one frozen plan, and no tool call left `in_flight`.
+
+| Kill point | How | Letter | Ends | Also checks |
+|---|---|---|---|---|
+| After the Stockroom, Workshop or Sleigh commits | sim fault `kill_worker_after_commit` | kite | booked 1/1/1 | that call is `abandoned → replayed` |
+| After the Workshop commits an **undo** | sim fault at Workshop call 2, with a planted Sleigh 409 | kite | refused 0/0/0 | the cancel is `abandoned → replayed` |
+| In the parent, before the first effect | failpoint `letter:before_effects` | kite | booked 1/1/1 | no service called twice |
+| After the reading is saved | failpoint `read_letter:after_save` | kite | booked 1/1/1 | two readings, the plan is the first one's |
+| After the outcome is recorded | failpoint `finalize:after_outcome` | kite | booked 1/1/1 | the confirmation still goes |
+| After the reply is saved | failpoint `write_reply:after_save` | dragon | refused 0/0/0 | the first reply stands |
+| While waiting for an Elf, who answers while no worker runs | `worker.stop()` | 2 drums | booked 2/2/2 | |
+| The same, and **hatchet-lite is stopped too** (opt-in, `-m engine`) | `docker compose stop` | 2 drums | booked 2/2/2 | the decision waited in the outbox |
+
+**Failpoints** (`letter_room/failpoints.py`): `crash_here(name)` does nothing unless the worker has `FAILPOINT_FILE` set. A test writes a name into that file; the first worker to reach that point deletes it and SIGKILLs itself, so it fires once and the replay runs through. DECISIONS 24.
+
+**Chaos loop** (`tests/hatchet/test_chaos.py`, opt-in): eight letters (grants, refusals, two for an Elf) arrive over a few seconds into two supervised workers, every simulator call takes 0.3–1.5s, and a seeded killer SIGKILLs a random worker every 2–6s (`CHAOS_SEED`, `CHAOS_KILLS`, default 6; the seed is printed). An approver thread answers Elves and the sweeper runs every 10s. It fails if any letter breaks the invariants above, or if no kill landed on work in progress (counted from letters that took 20s+, abandoned tool calls and re-reads), so a run that only killed idle workers can't pass. Runs with seeds 7, 99, 31337 and 462650 (6–12 kills) all passed, with 1–3 of the 8 letters interrupted mid-run each time.
+
+```bash
+pytest -m crash                        # all crash tests plus the chaos loop (~6 min)
+CHAOS_SEED=7 CHAOS_KILLS=12 pytest -m chaos
+pytest -m engine                       # restarts hatchet-lite: stops a running dev stack's engine too
+```
+
+Plain `pytest` runs the crash tests but leaves out the chaos loop and the engine restart.
 
 ### `read_letter` (LLM)
 
