@@ -22,6 +22,7 @@ from hatchet_sdk.exceptions import FailedTaskRunExceptionGroup, TaskRunError
 
 from letter_room.agent import llm, reader
 from letter_room.agent.policy import decide
+from letter_room.agent.replies import ReplyKind, ReplyWhy
 from letter_room.approvals import ELF_DECISION_EVENT
 from letter_room.workflows import letter_db as db
 from letter_room.workflows.client import hatchet
@@ -120,12 +121,17 @@ async def read_letter(input: ReadLetterInput, ctx: Context) -> ReadLetterOutput:
 )
 async def write_reply(input: WriteReplyInput, ctx: Context) -> WriteReplyOutput:
     deps: Deps = ctx.lifespan
-    text, prompt_version = await reader.write_reply(
-        input.child_name, input.body, input.kind, input.reason
+    async with deps.pool.connection() as conn:
+        facts = await db.reply_facts(conn, input.case_ref, input.child_name, input.kind, input.why)
+        catalog = await db.load_catalog(conn)
+    result = await reader.write_reply(
+        facts, input.body, catalog, last_attempt=ctx.attempt_number >= ctx.max_attempts
     )
     async with deps.pool.connection() as conn:
-        kind, body = await db.save_reply(conn, input.case_ref, input.kind, text, prompt_version)
-    return WriteReplyOutput(kind=kind, body=body)
+        kind, body = await db.save_reply(
+            conn, input.case_ref, input.kind, result.text, result.prompt_version, result.fallback
+        )
+    return WriteReplyOutput(kind=kind, body=body, prompt_version=result.prompt_version)
 
 
 @hatchet.task(
@@ -194,7 +200,7 @@ async def letter(input: LetterInput, ctx: DurableContext) -> LetterResult:
     approval: ApprovalSummary | None = None
 
     if plan.decision == "refuse":
-        return await _refuse(input, plan, "refusal", plan.reason)
+        return await _refuse(input, plan, "refusal", "policy", plan.reason)
 
     if plan.decision == "ask_elf":
         await _status(ctx, ref, "awaiting_elf", f"Waiting for an Elf: {plan.reason}")
@@ -204,9 +210,13 @@ async def letter(input: LetterInput, ctx: DurableContext) -> LetterResult:
             approval_id=handle.approval_id, status=status, decided_by=decided_by
         )
         if status == "expired":
-            return await _refuse(input, plan, "need_more_time", "no Elf answered in time", approval)
+            return await _refuse(
+                input, plan, "need_more_time", "no_answer", "no Elf answered in time", approval
+            )
         if status != "approved" or not plan.lines:
-            return await _refuse(input, plan, "refusal", f"an Elf said {status}", approval)
+            return await _refuse(
+                input, plan, "refusal", "elf_declined", f"an Elf said {status}", approval
+            )
 
     await _status(ctx, ref, "granting", "Making the toy")
     refs: dict[str, str] = {}
@@ -241,7 +251,12 @@ async def letter(input: LetterInput, ctx: DurableContext) -> LetterResult:
         # done, newest first, then tell the child kindly. Undo tasks use their own keys.
         await _compensate(ref, done)
         return await _refuse(
-            input, plan, "refusal", f"the Workshop couldn't finish: {e}"[:300], approval
+            input,
+            plan,
+            "refusal",
+            "workshop_failed",
+            f"the Workshop couldn't finish: {e}"[:300],
+            approval,
         )
 
     skus = [line.sku for line in plan.lines]
@@ -249,6 +264,11 @@ async def letter(input: LetterInput, ctx: DurableContext) -> LetterResult:
         FinalizeInput(case_ref=ref, outcome="booked", sku=",".join(skus), detail="On the sleigh"),
         child_key=f"finalize:{ref}",
     )
+    # Written only once the Sleigh has committed, so it can't promise what didn't happen.
+    try:
+        await write_reply.aio_run(_reply(input, "confirmation", "booked"), child_key=f"reply:{ref}")
+    except (FailedTaskRunExceptionGroup, TaskRunError):
+        pass  # the wish is booked either way; a missing note never undoes it
     return LetterResult(
         case_ref=ref,
         outcome="booked",
@@ -279,23 +299,26 @@ async def _compensate(ref: str, done: list[tuple[int, str, str]]) -> None:
 async def _refuse(
     input: LetterInput,
     plan: FrozenPlan,
-    kind: str,
+    kind: ReplyKind,
+    why: ReplyWhy,
     reason: str,
     approval: ApprovalSummary | None = None,
 ) -> LetterResult:
+    """`why` goes to the reply writer; `reason` is the internal detail kept for the desk."""
     ref = input.case_ref
-    await write_reply.aio_run(
-        WriteReplyInput(
-            case_ref=ref, child_name=input.child_name, body=input.body, kind=kind, reason=reason
-        ),
-        child_key=f"reply:{ref}",
-    )
+    await write_reply.aio_run(_reply(input, kind, why), child_key=f"reply:{ref}")
     await finalize_letter.aio_run(
         FinalizeInput(case_ref=ref, outcome="refused", detail=f"Kindly refused: {reason}"),
         child_key=f"finalize:{ref}",
     )
     return LetterResult(
         case_ref=ref, outcome="refused", decision=plan.decision, skus=[], approval=approval
+    )
+
+
+def _reply(input: LetterInput, kind: ReplyKind, why: ReplyWhy) -> WriteReplyInput:
+    return WriteReplyInput(
+        case_ref=input.case_ref, child_name=input.child_name, body=input.body, kind=kind, why=why
     )
 
 

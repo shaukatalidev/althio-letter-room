@@ -5,16 +5,20 @@
 LETTERS.jsonl has one {"case_ref", "child" or "child_name", "body"} per line. `record`
 (the default) calls Claude and saves cassettes; `replay` checks they are all there; `live`
 calls Claude without saving. Cassettes go to CASSETTE_DIR (default eval/cassettes/).
+With --replies it also writes the reply each letter would get (granted letters get their
+confirmation; letters waiting for an Elf are skipped) and shows whether it passed the check.
 """
 
 import argparse
 import asyncio
 import json
+import os
 import sys
 from pathlib import Path
 
-from letter_room.agent import claude_reader, llm
+from letter_room.agent import claude_reader, llm, reader
 from letter_room.agent.policy import decide
+from letter_room.agent.replies import ReplyFacts
 from letter_room.agent.schema import CatalogItem
 from letter_room.settings import load_dotenv
 
@@ -32,28 +36,54 @@ def load_letters(path: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
 
 
-async def run(letters: list[dict], catalog: list[CatalogItem], mode: str) -> int:
+async def run(letters: list[dict], catalog: list[CatalogItem], mode: str, replies: bool) -> int:
     skus = {c.sku for c in catalog}
+    names = {c.sku: c.name for c in catalog}
     gate = asyncio.Semaphore(CONCURRENCY)
     failures = 0
 
-    async def one(letter: dict) -> None:
+    async def one(letter: dict) -> str:
         nonlocal failures
+        ref = letter["case_ref"]
         async with gate:
             try:
                 reading, _, key = await claude_reader.read(letter["body"], catalog, mode)
             except (llm.CassetteMiss, llm.LLMCallError, claude_reader.BadReading) as e:
                 failures += 1
-                print(f"{letter['case_ref']:<14} ERROR {e}")
-                return
-        plan = decide(reading, skus)
-        wish = ", ".join(f"{i.qty}×{i.sku or '?'}" for i in reading.items) or "-"
-        print(
-            f"{letter['case_ref']:<14} {plan.decision:<8} {reading.category:<13} "
-            f"{reading.confidence:.2f}  {wish}  [{key[:8]}]\n{'':<15}{plan.reason}"
-        )
+                return f"{ref:<14} ERROR {e}"
+            plan = decide(reading, skus)
+            wish = ", ".join(f"{i.qty}×{i.sku or '?'}" for i in reading.items) or "-"
+            out = (
+                f"{ref:<14} {plan.decision:<8} {reading.category:<13} "
+                f"{reading.confidence:.2f}  {wish}  [{key[:8]}]\n{'':<15}{plan.reason}"
+            )
+            if not replies:
+                return out
+            if plan.decision == "ask_elf" and reading.category != "concerning":
+                return out + f"\n{'':<15}(the reply waits for an Elf)"
+            kind, why = (
+                ("confirmation", "booked") if plan.decision == "grant" else ("refusal", "policy")
+            )
+            facts = ReplyFacts(
+                child_name=letter.get("child") or letter["child_name"],
+                kind=kind,
+                why=why,
+                category=reading.category,
+                refusal_reason=reading.refusal_reason,
+                asked_for=[i.asked_for for i in reading.items],
+                toys=[
+                    f"{i.qty} × {names[i.sku]}" if i.qty > 1 else names[i.sku] for i in plan.items
+                ],
+            )
+            reply = await reader.write_reply(facts, letter["body"], catalog)
+        if reply.fallback:
+            failures += 1
+        status = f"FALLBACK ({reply.fallback})" if reply.fallback else "ok"
+        text = reply.text.replace("\n", "\n" + " " * 17)
+        return out + f"\n{'':<15}reply {reply.prompt_version}: {status}\n{'':<17}{text}\n"
 
-    await asyncio.gather(*(one(x) for x in letters))
+    for line in await asyncio.gather(*(one(x) for x in letters)):
+        print(line)
     return failures
 
 
@@ -63,7 +93,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("letters", type=Path)
     ap.add_argument("--catalog", type=Path, default=DEMO_CATALOG)
     ap.add_argument("--llm", default="record", choices=("live", "record", "replay"))
+    ap.add_argument("--replies", action="store_true", help="also write each reply")
     args = ap.parse_args(argv)
+    os.environ["LLM_MODE"] = args.llm
     catalog = load_catalog(args.catalog)
     letters = load_letters(args.letters)
     print(
@@ -71,7 +103,7 @@ def main(argv: list[str] | None = None) -> int:
         f", prompt {claude_reader.PROMPT_VERSION}, LLM_MODE={args.llm}, cassettes in "
         f"{llm.cassette_dir()}\n"
     )
-    failures = asyncio.run(run(letters, catalog, args.llm))
+    failures = asyncio.run(run(letters, catalog, args.llm, args.replies))
     return 1 if failures else 0
 
 

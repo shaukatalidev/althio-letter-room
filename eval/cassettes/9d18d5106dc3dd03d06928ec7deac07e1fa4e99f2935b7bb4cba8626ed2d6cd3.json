@@ -130,12 +130,12 @@
     "container": null,
     "content": [
       {
-        "text": "{\"items\":[{\"sku\":null,\"asked_for\":\"something fun to play with outside\",\"qty\":1}],\"category\":\"vague\",\"grantable\":false,\"confidence\":0.85,\"refusal_reason\":null,\"reasoning_summary\":\"The child asks for something fun to play with outside but names no specific toy. More than one catalog toy could fit (kite, yo-yo), so choosing one would be a guess.\",\"needs_elf_because\":\"The request is vague; an Elf should decide which toy suits or ask the child, as the kite and yo-yo both fit.\"}",
+        "text": "{\"items\":[{\"sku\":null,\"asked_for\":\"something fun to play with outside\",\"qty\":1}],\"category\":\"vague\",\"grantable\":false,\"confidence\":0.85,\"refusal_reason\":null,\"reasoning_summary\":\"The child wants something fun to play with outside but names no specific toy. Several catalog toys could fit (kite, yo-yo), so there is no single clear match and I would be guessing.\",\"needs_elf_because\":\"Request is too vague to pick one toy; a kite or yo-yo might fit but the child did not say which.\"}",
         "type": "text"
       }
     ],
     "diagnostics": null,
-    "id": "msg_011Ci6xSzh5Sbmot3LDJXqCP",
+    "id": "msg_011Ci6yZsK8brpSqKmUzMgj1",
     "model": "claude-sonnet-5-5",
     "role": "assistant",
     "stop_details": null,
@@ -161,11 +161,11 @@
           "cache_read_input_tokens": 0,
           "input_tokens": 4,
           "model": null,
-          "output_tokens": 180,
+          "output_tokens": 178,
           "type": "message"
         }
       ],
-      "output_tokens": 180,
+      "output_tokens": 178,
       "output_tokens_details": {
         "thinking_tokens": 0
       },

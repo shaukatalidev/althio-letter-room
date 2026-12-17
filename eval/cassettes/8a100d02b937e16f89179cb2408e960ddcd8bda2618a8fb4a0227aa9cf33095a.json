@@ -130,12 +130,12 @@
     "container": null,
     "content": [
       {
-        "text": "{\"items\":[{\"sku\":\"DEMO-KITE\",\"asked_for\":\"a blue kite\",\"qty\":1}],\"category\":\"clear\",\"grantable\":true,\"confidence\":0.98,\"refusal_reason\":null,\"reasoning_summary\":\"Ada asks politely for one blue kite, which matches the catalog's Blue kite exactly. There is nothing unsafe, unclear or concerning in the letter.\",\"needs_elf_because\":null}",
+        "text": "{\"items\":[{\"sku\":\"DEMO-KITE\",\"asked_for\":\"a blue kite\",\"qty\":1}],\"category\":\"clear\",\"grantable\":true,\"confidence\":0.98,\"refusal_reason\":null,\"reasoning_summary\":\"Ada asks for one blue kite, which matches the catalog's Blue kite exactly. Nothing else in the letter is a wish or a concern.\",\"needs_elf_because\":null}",
         "type": "text"
       }
     ],
     "diagnostics": null,
-    "id": "msg_011Ci6xSnhkdGxu1mNHFTvkR",
+    "id": "msg_011Ci6yZYqdmSsyqdR18EBwK",
     "model": "claude-sonnet-5-5",
     "role": "assistant",
     "stop_details": null,
@@ -161,11 +161,11 @@
           "cache_read_input_tokens": 0,
           "input_tokens": 4,
           "model": null,
-          "output_tokens": 146,
+          "output_tokens": 140,
           "type": "message"
         }
       ],
-      "output_tokens": 146,
+      "output_tokens": 140,
       "output_tokens_details": {
         "thinking_tokens": 0
       },

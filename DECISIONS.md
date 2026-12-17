@@ -70,6 +70,16 @@ The decisions that mattered: the options considered, why I chose as I did, and w
 ## 19. When the model won't read a letter, an Elf does
 **Chose:** requests opt into server-side fallback (`fallbacks: "default"`), so a declined request is retried on another model inside the same call. If the answer is still a refusal, the reading is `concerning` with `needs_elf_because` set, which `decide()` always sends to an Elf. A refusal never becomes an automatic grant or an automatic "no".
 
+## 20. Replies are written by Claude and checked in code
+**Options:** templates only; Claude with only prompt rules; Claude plus a code check with a template fallback.
+**Chose:** Claude plus the check. A prompt can't guarantee a refusal never promises a toy, and a child reading "maybe next year" has been promised something. `check_reply()` looks for the child's name, links, SKUs, length, promise phrases on refusals, and catalog toys that weren't wished for (a substitute) or weren't booked. Anything that fails is replaced by a template, which always passes, and the reason is recorded. Replies are English only for now, because the promise check is English. **Would change my mind:** the eval showing the check rejects good replies often; then a model-graded check on top, not instead.
+
+## 21. A letter that worries us gets a fixed reply
+**Chose:** a `concerning` letter always gets the same hand-written reply: thanks, and "tell a grown-up you trust", with nothing about toys or the letter's content. It never goes to the model. The wording for a child who may need help should be chosen once, by a person, not generated per letter.
+
+## 22. Booked letters get a confirmation, after the booking
+**Chose:** the confirmation is written after the outcome is recorded, so it can only describe what the Sleigh actually committed. Adding this step changed the parent's sequence of steps: a letter mid-run while the new code was deployed would hit a `NonDeterminismError` and be restarted by the sweeper, which is safe (frozen plan, simulator keys).
+
 ## What I learned about Hatchet
 
 Measured with `scripts/spikes/hatchet_spike.py` against `hatchet-lite` and SDK 2.1.1. Details are in `docs/workflows.md`.

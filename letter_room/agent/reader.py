@@ -11,7 +11,8 @@ import json
 import os
 from dataclasses import dataclass
 
-from letter_room.agent import claude_reader, fake
+from letter_room.agent import claude_reader, claude_writer, fake, llm, replies
+from letter_room.agent.replies import ReplyFacts
 from letter_room.agent.schema import CatalogItem, Reading
 
 MODES = ("fake", "live", "record", "replay")
@@ -57,6 +58,44 @@ async def read_letter(child_name: str, body: str, catalog: list[CatalogItem]) ->
     )
 
 
-async def write_reply(child_name: str, body: str, kind: str, reason: str) -> tuple[str, str]:
-    """Returns (reply text, prompt version)."""
-    return fake.write_reply(child_name, kind, reason), "fake-v1"
+@dataclass
+class ReplyResult:
+    text: str
+    prompt_version: str
+    fallback: str | None = None  # why the template was used instead of the model's reply
+
+
+async def write_reply(
+    facts: ReplyFacts,
+    body: str,
+    catalog: list[CatalogItem],
+    *,
+    last_attempt: bool = True,
+    caller: llm.Caller | None = None,
+) -> ReplyResult:
+    """Santa's reply. A reply never changes an outcome, so it never fails a letter: anything
+    the model gets wrong ends in the safe template, with the reason recorded. Transient errors
+    are raised for the task to retry, unless this is its last attempt."""
+    if facts.category == "concerning":
+        return ReplyResult(replies.concerning(facts.child_name), replies.FIXED_CONCERNING)
+    mode = llm_mode()
+    if mode == "fake":
+        return ReplyResult(replies.template(facts), replies.TEMPLATE)
+
+    def fallback(why: str) -> ReplyResult:
+        version = f"{claude_writer.PROMPT_VERSION}/{replies.TEMPLATE}"
+        return ReplyResult(replies.template(facts), version, fallback=why)
+
+    try:
+        text, _ = await claude_writer.write(facts, body, mode, caller)
+    except llm.CassetteMiss:
+        return fallback("no_cassette")
+    except claude_writer.Declined:
+        return fallback("model_declined")
+    except (llm.LLMCallError, claude_writer.BadReply) as e:
+        if getattr(e, "retryable", True) and not last_attempt:
+            raise
+        return fallback(f"error: {e}"[:200])
+    if problems := replies.check_reply(text, facts, catalog):
+        return fallback(",".join(problems))
+    return ReplyResult(text, claude_writer.PROMPT_VERSION)

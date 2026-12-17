@@ -8,6 +8,7 @@ from psycopg import AsyncConnection
 from psycopg.types.json import Jsonb
 
 from letter_room.agent.policy import POLICY_VERSION, Plan
+from letter_room.agent.replies import ReplyFacts
 from letter_room.agent.schema import CatalogItem, Reading
 from letter_room.workflows.models import (
     ApprovalHandle,
@@ -285,8 +286,43 @@ async def close_approval(
 # --- replies and outcomes ----------------------------------------------------------------
 
 
+async def reply_facts(
+    conn: AsyncConnection, case_ref: str, child_name: str, kind: str, why: str
+) -> ReplyFacts:
+    """What a reply may say, from the reading that froze the plan and the planned toys."""
+    reading = await (
+        await conn.execute(
+            """SELECT r.output FROM app.plans p JOIN app.readings r ON r.id = p.reading_id
+               WHERE p.case_ref = %s""",
+            (case_ref,),
+        )
+    ).fetchone()
+    toys = await (
+        await conn.execute(
+            """SELECT i.qty, c.name FROM app.plan_items i JOIN app.catalog c USING (sku)
+               WHERE i.case_ref = %s ORDER BY i.line_no""",
+            (case_ref,),
+        )
+    ).fetchall()
+    out = reading["output"] if reading else {}
+    return ReplyFacts(
+        child_name=child_name,
+        kind=kind,
+        why=why,
+        category=out.get("category"),
+        refusal_reason=out.get("refusal_reason"),
+        asked_for=[i["asked_for"] for i in out.get("items", [])],
+        toys=[f"{t['qty']} × {t['name']}" if t["qty"] > 1 else t["name"] for t in toys],
+    )
+
+
 async def save_reply(
-    conn: AsyncConnection, case_ref: str, kind: str, body: str, prompt_version: str | None
+    conn: AsyncConnection,
+    case_ref: str,
+    kind: str,
+    body: str,
+    prompt_version: str | None,
+    fallback: str | None = None,
 ) -> tuple[str, str]:
     """First reply wins. Returns the stored (kind, body)."""
     async with conn.transaction():
@@ -298,7 +334,10 @@ async def save_reply(
             )
         ).fetchone()
         if row:
-            await event(conn, case_ref, "reply.written", {"kind": kind}, actor="agent")
+            payload = {"kind": kind, "prompt_version": prompt_version}
+            if fallback:
+                payload["fallback"] = fallback  # the model's reply broke a rule, or failed
+            await event(conn, case_ref, "reply.written", payload, actor="agent")
         cur = await (
             await conn.execute(
                 "SELECT kind, body FROM app.replies WHERE case_ref = %s", (case_ref,)

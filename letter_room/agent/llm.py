@@ -70,6 +70,11 @@ def save_cassette(
     return path
 
 
+def response_text(response: dict[str, Any]) -> str:
+    """The answer's text blocks, joined (thinking and fallback blocks are skipped)."""
+    return "".join(b.get("text", "") for b in response.get("content", []) if b["type"] == "text")
+
+
 _client = None
 
 

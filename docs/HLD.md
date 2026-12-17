@@ -160,7 +160,7 @@ letter_workflow (durable task, concurrency key = case_ref)
 ```
 - The catalog goes in the prompt. `sku` is constrained to an enum, so the model cannot invent SKUs.
 - **Code, not the model, makes the final decision** (`decide()`): a deterministic policy over the structured output. It is testable and auditable.
-- **Refusal letters** are a second LLM call in Santa's voice, with guardrails: no promises, no substitutes that imply a delivery, age-appropriate, and a mention of the child's name and wish.
+- **Refusal letters** are a second LLM call in Santa's voice, with guardrails checked in code (`check_reply`): no promises, no substitutes that imply a delivery, age-appropriate, and a mention of the child's name and wish. A reply that fails is replaced by a template. Letters that worry us get a fixed, hand-written reply.
 - **Modes:** `LLM_MODE=live | record | replay | fake`. Replay uses a cassette keyed by `sha256(model, prompt_version, messages)`, committed to the repo for the eval set and demo letters. Fake is a rule-based stub for unit tests. Tests and CI default to replay or fake.
 
 ### Approval policy (what goes to an Elf)

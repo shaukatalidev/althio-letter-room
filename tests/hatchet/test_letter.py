@@ -66,6 +66,8 @@ def test_clear_wish_is_booked_once(wf, db_url, new_letter):
     assert one(db_url, "SELECT status FROM app.letters WHERE case_ref = %s", ref)["status"] == (
         "booked"
     )
+    reply = one(db_url, "SELECT kind, body FROM app.replies WHERE case_ref = %s", ref)
+    assert reply["kind"] == "confirmation" and "Blue kite" in reply["body"]
 
 
 def test_impossible_wish_is_refused_with_no_effects(wf, db_url, new_letter):

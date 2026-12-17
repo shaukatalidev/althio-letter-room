@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from letter_room.agent.replies import ReplyKind, ReplyWhy
+
 Service = Literal["stockroom", "workshop", "sleigh"]
 
 
@@ -96,13 +98,14 @@ class WriteReplyInput(BaseModel):
     case_ref: str
     child_name: str
     body: str
-    kind: Literal["refusal", "need_more_time", "confirmation"]
-    reason: str
+    kind: ReplyKind
+    why: ReplyWhy  # a fixed code, never internal error text: it goes to the model
 
 
 class WriteReplyOutput(BaseModel):
     kind: str
     body: str
+    prompt_version: str | None = None
 
 
 # --- approvals ---------------------------------------------------------------------------

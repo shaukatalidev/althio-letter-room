@@ -113,9 +113,8 @@ def parse(response: dict[str, Any]) -> Reading:
         return DECLINED
     if stop == "max_tokens":
         raise BadReading("the reading was cut off at max_tokens")
-    text = "".join(b.get("text", "") for b in response.get("content", []) if b["type"] == "text")
     try:
-        return Reading.model_validate(json.loads(text))
+        return Reading.model_validate(json.loads(llm.response_text(response)))
     except (json.JSONDecodeError, ValidationError) as e:
         raise BadReading(f"the reading didn't fit the schema: {e}") from e
 

@@ -9,9 +9,10 @@ from pathlib import Path
 
 import pytest
 
-from letter_room.agent import claude_reader
+from letter_room.agent import claude_reader, claude_writer
 from letter_room.agent.policy import decide
 from letter_room.agent.record import DEMO_CATALOG, load_catalog
+from letter_room.agent.replies import ReplyFacts, check_reply
 from letter_room.settings import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
@@ -47,3 +48,37 @@ def test_the_model_reads_letters_the_way_an_elf_would(body, decision, skus):
     assert set(skus) <= {i.sku for i in plan.items}, reading
     if decision == "grant":
         assert [(i.sku, i.qty) for i in plan.items] == [(s, 1) for s in skus], reading
+
+
+@pytest.mark.parametrize(
+    "facts",
+    [
+        ReplyFacts(
+            child_name="Cy",
+            kind="refusal",
+            why="policy",
+            category="impossible",
+            refusal_reason="not_real",
+            asked_for=["a real dragon"],
+        ),
+        ReplyFacts(
+            child_name="Ben",
+            kind="refusal",
+            why="elf_declined",
+            category="clear",
+            asked_for=["two toy drums"],
+            toys=["2 × Toy drum"],
+        ),
+        ReplyFacts(
+            child_name="Ada",
+            kind="confirmation",
+            why="booked",
+            category="clear",
+            asked_for=["a blue kite"],
+            toys=["Blue kite"],
+        ),
+    ],
+)
+def test_the_model_writes_replies_that_pass_the_check(facts):
+    text, _ = asyncio.run(claude_writer.write(facts, "Dear Santa, " + facts.asked_for[0], "live"))
+    assert check_reply(text, facts, CATALOG) == [], text

@@ -1,4 +1,5 @@
-"""A rule-based reader and reply writer for running with no API key (LLM_MODE=fake).
+"""A rule-based reader for running with no API key (LLM_MODE=fake). Replies use the
+templates in `replies.py`.
 
 It is deliberately simple: keyword overlap with catalog names, a short list of
 impossible and worrying phrases, and number words for quantities. It exists so the whole
@@ -195,23 +196,4 @@ def read(body: str, catalog: list[CatalogItem]) -> Reading:
         grantable=True,
         confidence=0.9,
         reasoning_summary=f"The child asks for {item.asked_for} ({item.sku}).",
-    )
-
-
-def write_reply(child_name: str, kind: str, reason: str) -> str:
-    if kind == "need_more_time":
-        return (
-            f"Dear {child_name},\n\nThank you for your lovely letter. The Elves need a little "
-            "more time to understand your wish, so we can't promise it this year. Keep "
-            "writing, and keep being kind.\n\nLove, Santa"
-        )
-    if kind == "confirmation":
-        return (
-            f"Dear {child_name},\n\nThank you for your letter! The Elves have your wish on "
-            f"the sleigh: {reason}.\n\nLove, Santa"
-        )
-    return (
-        f"Dear {child_name},\n\nThank you for your wonderful letter. I'm sorry, but this wish "
-        "is one the Workshop can't make. I hope your Christmas is full of happy surprises "
-        "all the same.\n\nLove, Santa"
     )

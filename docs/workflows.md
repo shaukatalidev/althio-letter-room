@@ -38,7 +38,8 @@ letter (durable)
  ├─ [refuse]  write_reply ... LLM
  ├─ [grant]   per line: stockroom_reserve → workshop_build → sleigh_book
  │            permanent failure: undo in reverse, then a kind refusal
- └─ finalize_letter ......... outcome, written once
+ ├─ finalize_letter ......... outcome, written once
+ └─ [booked]  write_reply ... LLM confirmation, after the outcome
 stuck_sweeper (cron)
 ```
 
@@ -157,14 +158,25 @@ class WriteReplyInput(BaseModel):
     case_ref: str
     child_name: str
     body: str
-    kind: Literal["refusal", "need_more_time"]
-    reason: str
+    kind: Literal["refusal", "need_more_time", "confirmation"]
+    why: Literal["policy", "elf_declined", "no_answer", "workshop_failed", "booked"]
 
 class WriteReplyOutput(BaseModel):
     kind: str
     body: str
+    prompt_version: str | None
 ```
-Settings: `retries=3`, timeout 60s. Writes `app.replies` only if no reply exists yet.
+Settings: `retries=3`, timeout 60s. Writes `app.replies` only if no reply exists yet. Spawned with `child_key=f"reply:{case_ref}"`.
+
+**Built:** the parent sends a fixed `why` code, never internal error text. The task loads the facts itself (the reading that froze the plan, the planned toys' catalog names) and picks the writer:
+
+1. A `concerning` letter gets a fixed, hand-written reply (`fixed-concerning-v1`) in every mode. The model never writes to a child who may need help.
+2. `LLM_MODE=fake` uses the templates in `letter_room/agent/replies.py`.
+3. Otherwise Claude writes it (`reply-v1`, English), and `check_reply()` must pass: the child's name is there; no links or SKUs; 15–250 words; a refusal has no promise phrases ("on the sleigh", "you will get", "next year", …) and names no catalog toy except the one wished for; a confirmation names only booked toys.
+
+A reply never changes an outcome, so it never fails the letter. A broken rule, a model that declines, or a missing cassette stores the template instead (`reply-v1/template-v1`), and `reply.written` records why in `fallback`. Transient API errors are retried, and fall back on the last attempt.
+
+A booked letter's confirmation is written after `finalize_letter`, once the Sleigh has committed, so it never promises what didn't happen. If it fails, the letter stays booked.
 
 ### Tool tasks: `stockroom_reserve`, `workshop_build`, `sleigh_book`, plus `stockroom_release`, `workshop_cancel`, `sleigh_cancel`
 

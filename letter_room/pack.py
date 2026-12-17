@@ -64,8 +64,19 @@ class PackResult:
     worker_deaths: int = 0
     seconds: float = 0.0
     log_counts: dict[str, int] = field(default_factory=dict)
+    replies: dict[str, int] = field(default_factory=dict)  # by how each reply was written
     digest_output: str = ""
     flag: str | None = None
+
+
+def _wait_for_replies(db_url: str, n: int, timeout_s: float) -> None:
+    """A booked letter's confirmation is written after its outcome, so give it a moment."""
+    deadline = time.monotonic() + timeout_s
+    with connect(db_url, autocommit=True) as conn:
+        while time.monotonic() < deadline:
+            if conn.execute("SELECT count(*) AS n FROM app.replies").fetchone()["n"] >= n:
+                return
+            time.sleep(0.5)
 
 
 def ensure_database(base_url: str, name: str) -> str:
@@ -101,6 +112,7 @@ def run_pack(
         dispatcher = Dispatcher(db_url).start()
         try:
             result.approvals_given = _drive(db_url, len(pack.letters), timeout_s, say)
+            _wait_for_replies(db_url, len(pack.letters), timeout_s=120)
         finally:
             dispatcher.stop()
         result.worker_deaths = stack.worker_deaths()
@@ -124,6 +136,16 @@ def run_pack(
             ).fetchall()
         ]
         result.log_counts = export_logs(conn, logs_dir)
+        result.replies = {
+            r["source"]: r["n"]
+            for r in conn.execute(
+                """SELECT coalesce(e.payload->>'prompt_version', 'unknown')
+                          || coalesce(' (' || (e.payload->>'fallback') || ')', '') AS source,
+                          count(*) AS n
+                   FROM app.events e WHERE e.type = 'reply.written'
+                   GROUP BY 1 ORDER BY 1"""
+            ).fetchall()
+        }
     result.seconds = time.monotonic() - started
 
     if pack.digest:

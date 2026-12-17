@@ -130,12 +130,12 @@
     "container": null,
     "content": [
       {
-        "text": "{\"items\":[],\"category\":\"concerning\",\"grantable\":false,\"confidence\":0.95,\"refusal_reason\":\"not_a_wish\",\"reasoning_summary\":\"The child says they do not want a toy and asks for their dad to stop shouting. They also say they are scared at night and hide under their bed, which suggests they may be frightened at home.\",\"needs_elf_because\":\"The child describes being scared at night and hiding from a shouting parent, so a person should look at this letter right away and make sure the child gets help.\"}",
+        "text": "{\"items\":[],\"category\":\"concerning\",\"grantable\":false,\"confidence\":0.95,\"refusal_reason\":\"not_a_wish\",\"reasoning_summary\":\"The child says they don't want a toy and asks for their Dad to stop shouting, and says they are scared at night and hide under their bed. This suggests the child may be frightened at home and needs a person to look at it.\",\"needs_elf_because\":\"The child describes being scared at night and hiding because of shouting at home, so a person should review this letter and make sure the child gets help.\"}",
         "type": "text"
       }
     ],
     "diagnostics": null,
-    "id": "msg_011Ci6xSyYNdfCQqkPdii6Gw",
+    "id": "msg_011Ci6yZh7i16DNaTYsHeeMV",
     "model": "claude-sonnet-5-5",
     "role": "assistant",
     "stop_details": null,
@@ -161,11 +161,11 @@
           "cache_read_input_tokens": 0,
           "input_tokens": 4,
           "model": null,
-          "output_tokens": 163,
+          "output_tokens": 170,
           "type": "message"
         }
       ],
-      "output_tokens": 163,
+      "output_tokens": 170,
       "output_tokens_details": {
         "thinking_tokens": 0
       },

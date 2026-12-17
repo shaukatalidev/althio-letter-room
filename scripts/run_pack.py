@@ -85,6 +85,7 @@ def main() -> int:
         print(f"NOT FINISHED: {', '.join(r.unfinished)}")
     if r.faults_not_fired:
         print(f"FAULTS NOT FIRED: {', '.join(r.faults_not_fired)}")
+    print(f"Replies: {r.replies}")
     print(f"Logs in {args.logs}: {r.log_counts}\n")
     print(r.digest_output or "(no digest.py in the pack)")
     ok = (r.flag or not pack.digest) and not r.unfinished and not r.faults_not_fired

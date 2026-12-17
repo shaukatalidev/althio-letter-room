@@ -75,7 +75,7 @@ python -m letter_room.cli approvals        # what's waiting for an Elf
 python -m letter_room.cli approve NP-L1234 # or --reject
 python -m letter_room.cli fault workshop kill_worker_after_commit   # next call misbehaves
 
-python -m letter_room.agent.record eval/demo_letters.jsonl   # read letters with Claude, save cassettes
+python -m letter_room.agent.record eval/demo_letters.jsonl --replies   # read and reply with Claude, save cassettes
 python scripts/run_pack.py --llm record    # first flag run: reads the pack with Claude (needs ANTHROPIC_API_KEY)
 python scripts/run_pack.py                 # later flag runs: replays those readings, no key
 pytest                                     # unit, integration, and Hatchet tests

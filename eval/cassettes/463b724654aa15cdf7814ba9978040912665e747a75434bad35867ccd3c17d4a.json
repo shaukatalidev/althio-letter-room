@@ -130,12 +130,12 @@
     "container": null,
     "content": [
       {
-        "text": "{\"items\":[{\"sku\":\"DEMO-DRUM\",\"asked_for\":\"toy drums, one for me and one for Sam\",\"qty\":2}],\"category\":\"clear\",\"grantable\":true,\"confidence\":0.97,\"refusal_reason\":null,\"reasoning_summary\":\"The child asks for two toy drums, one for themselves and one for their little brother Sam. This maps directly to the catalog toy drum with a quantity of 2.\",\"needs_elf_because\":null}",
+        "text": "{\"items\":[{\"sku\":\"DEMO-DRUM\",\"asked_for\":\"toy drums\",\"qty\":2}],\"category\":\"clear\",\"grantable\":true,\"confidence\":0.97,\"refusal_reason\":null,\"reasoning_summary\":\"The child asks for two toy drums, one for themselves and one for their brother Sam. This maps directly to the catalog toy drum with quantity 2.\",\"needs_elf_because\":null}",
         "type": "text"
       }
     ],
     "diagnostics": null,
-    "id": "msg_011Ci6xSniFET2LwpQTKfXCV",
+    "id": "msg_011Ci6yZYubofK23p8JkHEMy",
     "model": "claude-sonnet-5-5",
     "role": "assistant",
     "stop_details": null,
@@ -161,11 +161,11 @@
           "cache_read_input_tokens": 0,
           "input_tokens": 4,
           "model": null,
-          "output_tokens": 153,
+          "output_tokens": 140,
           "type": "message"
         }
       ],
-      "output_tokens": 153,
+      "output_tokens": 140,
       "output_tokens_details": {
         "thinking_tokens": 0
       },
