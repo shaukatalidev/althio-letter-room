@@ -50,6 +50,16 @@ The decisions that mattered: the options considered, why I chose as I did, and w
 ## 13. A rule-based reader for no-key mode
 **Chose:** `LLM_MODE=fake` uses keyword overlap with catalog names and short lists of impossible, unsafe and worrying phrases. It lets the whole system run from a clean clone, and the eval will show where it falls short of the model. Tests run on it.
 
+## 14. Everything sent to Hatchet goes through a transactional outbox
+**Options:** call Hatchet straight after the database commit; write an outbox row in the same transaction and send it from a dispatcher.
+**Chose:** the outbox, for letter triggers and for Elf decisions. A crash between "the letter is stored" and "its run is started" can't drop a wish, and a crash after "the Elf decided" can't leave the letter waiting until its next timer. Sending twice is harmless: a second trigger collides with the live run, and a second decision event carries the same answer.
+
+## 15. The sweeper restarts a dead letter, then gives up and asks an Elf
+**Chose:** a letter with no outcome whose run has ended is started again on a new run, at most 3 times; after that it is marked `stuck` for an Elf. A live run is never touched. Restarting is safe for the same reasons a replay is: the frozen plan, the simulators' keys, the write-once outcome.
+
+## 16. The pack runner isolates each run
+**Chose:** its own database and a fresh Hatchet namespace per run, with the real worker processes under a supervisor (the pack's kill faults SIGKILL them). `outcomes.jsonl` is exported from `app.outcomes`, which is write-once, so each letter has exactly one line however many times its workflow replayed.
+
 ## What I learned about Hatchet
 
 Measured with `scripts/spikes/hatchet_spike.py` against `hatchet-lite` and SDK 2.1.1. Details are in `docs/workflows.md`.
@@ -60,7 +70,7 @@ Measured with `scripts/spikes/hatchet_spike.py` against `hatchet-lite` and SDK 2
 - **A replayed parent doesn't re-spawn a child** with the same `child_key`; it attaches to the existing run. But a child killed mid-flight **does run again**, so effects need their own idempotency.
 - **Reassignment after SIGKILL takes about 28s and counts as a retry.** Retry budgets must cover crashes as well as faults.
 - **Seeing an event sent before the wait started needs `scope`** on both the push and the condition, plus `consider_events_since`. Lookback alone missed it.
-- **Trigger idempotency is built in** (`StatusBasedIdempotencyConfig` with a CEL key), which made "one run per letter" a one-liner.
+- **Trigger idempotency is built in** (`StatusBasedIdempotencyConfig` with a CEL key), which made "one run per letter" a one-liner. It is status-based: once a run is cancelled or failed, the same key can start a new run, which is exactly what the sweeper needs.
 - **`ctx.put_stream` is deprecated** in favour of `hatchet.streams`.
 - **`RetryAfterError` works on `hatchet-lite`.** A 429's `Retry-After` maps straight onto Hatchet's retry delay.
 - **`HATCHET_CLIENT_NAMESPACE` isolates test runs.** Each test session registers its tasks under a random namespace, so tests never pick up dev workers' runs. The Sleigh rate limit works inside a namespace too.

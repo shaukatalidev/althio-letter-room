@@ -1,0 +1,11 @@
+{
+  "pack_id": "demo",
+  "items": [
+    {"sku": "DEMO-KITE", "name": "Blue kite", "stock": 20},
+    {"sku": "DEMO-DRUM", "name": "Toy drum", "stock": 20},
+    {"sku": "DEMO-PAINT", "name": "Box of crayons", "stock": 20},
+    {"sku": "DEMO-ROBOT", "name": "Wind-up robot", "stock": 20},
+    {"sku": "DEMO-PUZZLE", "name": "Jigsaw puzzle of the stars", "stock": 20},
+    {"sku": "DEMO-YOYO", "name": "Wooden yo-yo", "stock": 2}
+  ]
+}

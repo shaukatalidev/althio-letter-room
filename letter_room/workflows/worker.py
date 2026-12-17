@@ -11,6 +11,7 @@ from letter_room.db.conn import database_url
 from letter_room.db.migrate import migrate
 from letter_room.workflows.client import hatchet
 from letter_room.workflows.letter import LETTER_TASKS
+from letter_room.workflows.sweeper import stuck_sweeper
 from letter_room.workflows.toolcall import Deps
 from letter_room.workflows.tools import (
     SLEIGH_BOOKINGS_PER_MINUTE,
@@ -40,7 +41,7 @@ def main() -> int:
     worker = hatchet.worker(
         os.environ.get("WORKER_NAME", "letter-worker"),
         slots=int(os.environ.get("WORKER_SLOTS", "50")),
-        workflows=[*LETTER_TASKS, *TOOL_TASKS],
+        workflows=[*LETTER_TASKS, *TOOL_TASKS, stuck_sweeper],
         lifespan=lifespan,
     )
     worker.start()

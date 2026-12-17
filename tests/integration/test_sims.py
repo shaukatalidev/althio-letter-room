@@ -265,7 +265,10 @@ def test_export_matches_digest_format(sims, db_url, tmp_path):
     reserve(sims)
     with connect(db_url) as conn:
         counts = export_logs(conn, tmp_path)
+    outcomes = counts.pop("outcomes")  # app.outcomes is shared with other tests here
     assert counts == {"stockroom": 1, "workshop": 0, "sleigh": 0, "faults": 1}
+    rows = [json.loads(x) for x in (tmp_path / "outcomes.jsonl").read_text().splitlines()]
+    assert len(rows) == outcomes and all(set(r) == {"case_ref", "outcome"} for r in rows)
     lines = (tmp_path / "stockroom.jsonl").read_text().splitlines()
     assert [json.loads(line) for line in lines] == [
         {"op": "reserve", "case_ref": "NP-0001", "sku": "KITE", "qty": 1}

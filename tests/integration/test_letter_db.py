@@ -90,17 +90,6 @@ def open_(db_url, ref, remind=H, escalate=2 * H, deadline=3 * H):
     return run(db_url, lambda c: db.open_approval(c, inp, remind, escalate, deadline))
 
 
-class FakeHatchet:
-    def __init__(self):
-        self.pushed = []
-
-        class Events:
-            def push(_, key, payload, scope=None):
-                self.pushed.append((key, payload, scope))
-
-        self.events = Events()
-
-
 def test_open_approval_twice_returns_the_same_one(db_url, case_ref):
     a, b = open_(db_url, case_ref), open_(db_url, case_ref)
     assert a == b
@@ -109,21 +98,26 @@ def test_open_approval_twice_returns_the_same_one(db_url, case_ref):
 def test_open_approval_after_an_elf_answered_does_not_ask_again(db_url, case_ref):
     a = open_(db_url, case_ref)
     with connect(db_url) as conn:
-        approvals.decide(conn, a.approval_id, "approved", "pip", hatchet=FakeHatchet())
+        approvals.decide(conn, a.approval_id, "approved", "pip")
     assert open_(db_url, case_ref).approval_id == a.approval_id
 
 
 def test_first_elf_wins_and_only_the_winner_wakes_the_letter(db_url, case_ref):
     a = open_(db_url, case_ref)
-    h = FakeHatchet()
     with connect(db_url) as conn:
-        first = approvals.decide(conn, a.approval_id, "approved", "pip", hatchet=h)
-        second = approvals.decide(conn, a.approval_id, "rejected", "tinsel", hatchet=h)
+        first = approvals.decide(conn, a.approval_id, "approved", "pip")
+        second = approvals.decide(conn, a.approval_id, "rejected", "tinsel")
     assert first.won and not second.won
     assert (second.status, second.decided_by) == ("approved", "pip")
-    assert len(h.pushed) == 1
-    key, payload, scope = h.pushed[0]
-    assert (key, payload["decision"], scope) == ("elf:decision", "approved", case_ref)
+    with connect(db_url) as conn:
+        queued = conn.execute(
+            "SELECT kind, payload FROM app.outbox WHERE payload->'data'->>'approval_id' = %s",
+            (a.approval_id,),
+        ).fetchall()
+    assert len(queued) == 1  # queued with the decision, sent by the dispatcher
+    kind, payload = queued[0]["kind"], queued[0]["payload"]
+    assert (kind, payload["key"], payload["scope"]) == ("push_event", "elf:decision", case_ref)
+    assert payload["data"]["decision"] == "approved"
 
 
 def test_reminder_and_escalation_keep_it_open(db_url, case_ref):
@@ -141,7 +135,7 @@ def test_reminder_and_escalation_keep_it_open(db_url, case_ref):
 def test_expiry_loses_to_an_elf_who_answered_first(db_url, case_ref):
     a = open_(db_url, case_ref)
     with connect(db_url) as conn:
-        approvals.decide(conn, a.approval_id, "approved", "pip", hatchet=FakeHatchet())
+        approvals.decide(conn, a.approval_id, "approved", "pip")
     out = run(db_url, lambda c: db.close_approval(c, a.approval_id, "expire"))
     assert (out.status, out.decided_by) == ("approved", "pip")
 
@@ -150,7 +144,7 @@ def test_expiry_closes_an_unanswered_approval(db_url, case_ref):
     a = open_(db_url, case_ref)
     assert run(db_url, lambda c: db.close_approval(c, a.approval_id, "expire")).status == "expired"
     with connect(db_url) as conn:
-        late = approvals.decide(conn, a.approval_id, "approved", "pip", hatchet=FakeHatchet())
+        late = approvals.decide(conn, a.approval_id, "approved", "pip")
     assert (late.won, late.status) == (False, "expired")
 
 

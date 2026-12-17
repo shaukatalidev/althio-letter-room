@@ -1,4 +1,8 @@
-"""Export the simulators' committed effects and fired faults as digest.py's log files.
+"""Export a run as digest.py's log files: the simulators' committed effects, the faults
+that fired, and each letter's outcome.
+
+outcomes.jsonl comes from app.outcomes, which is write-once, so each letter has exactly
+one line however many times its workflow replayed.
 
 python -m letter_room.sims.export --out run_logs/
 """
@@ -15,7 +19,7 @@ from letter_room.sims.config import SERVICES
 
 
 def export_logs(conn: psycopg.Connection, out_dir: Path) -> dict[str, int]:
-    """Write <service>.jsonl and faults.jsonl. Returns the line count per file."""
+    """Write <service>.jsonl, faults.jsonl and outcomes.jsonl. Returns the line count per file."""
     out_dir.mkdir(parents=True, exist_ok=True)
     counts: dict[str, int] = {}
     for service in SERVICES:
@@ -28,6 +32,10 @@ def export_logs(conn: psycopg.Connection, out_dir: Path) -> dict[str, int]:
         "SELECT id FROM sim.faults WHERE fired_at IS NOT NULL ORDER BY fired_at, id"
     ).fetchall()
     counts["faults"] = _write(out_dir / "faults.jsonl", fired)
+    outcomes = conn.execute(
+        "SELECT case_ref, outcome FROM app.outcomes ORDER BY recorded_at, case_ref"
+    ).fetchall()
+    counts["outcomes"] = _write(out_dir / "outcomes.jsonl", outcomes)
     return counts
 
 

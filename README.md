@@ -10,7 +10,7 @@ Built for the Althio Product Engineer take-home (holiday edition).
 - **Exactly-once:** deterministic idempotency keys per letter and step, enforced atomically by the simulators. Proven with tests that kill workers mid-run.
 - **Elf's desk:** a web app for the Elf on duty, with an inbox, a letter page (reasoning, steps, live tool-call state) and an approvals queue.
 
-> **Status:** scaffolding. See [`docs/HLD.md`](docs/HLD.md) for the design and the plan.
+> **Status:** the letter workflow runs end to end with the rule-based reader (no API key), and the flag pack lights the star. The model reader, eval, and Elf's desk are next. See [`docs/HLD.md`](docs/HLD.md) for the design and the plan.
 
 ---
 
@@ -60,7 +60,24 @@ make eval          # run the labelled letter set and print a scorecard
 make flag PACK=... # run a flag pack with faults on, auto-approve, then digest
 ```
 
-These commands are being built. This section will be updated as each one lands.
+These commands are being built. This section will be updated as each one lands. What works today:
+
+```bash
+docker compose up -d                       # Postgres + hatchet-lite
+# put a Hatchet API token in .env as HATCHET_CLIENT_TOKEN (from the Hatchet UI, :8888)
+python -m letter_room.devstack             # 3 simulators, 2 supervised workers, outbox dispatcher
+
+python -m letter_room.cli reset            # empty state, demo catalog
+python -m letter_room.cli submit --child Ada "Please may I have a blue kite"
+python -m letter_room.cli letters          # statuses
+python -m letter_room.cli show NP-L1234    # one letter's timeline and reply
+python -m letter_room.cli approvals        # what's waiting for an Elf
+python -m letter_room.cli approve NP-L1234 # or --reject
+python -m letter_room.cli fault workshop kill_worker_after_commit   # next call misbehaves
+
+python scripts/run_pack.py --pack flag_pack/ --logs run_logs/   # the flag run
+pytest                                     # unit, integration, and Hatchet tests
+```
 
 ### LLM modes
 

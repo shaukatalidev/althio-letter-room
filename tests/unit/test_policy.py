@@ -5,7 +5,7 @@ import pytest
 from letter_room.agent.policy import decide
 from letter_room.agent.schema import Reading, WishItem
 
-SKUS = {"KITE", "BIKE", "BELL"}
+SKUS = {"KITE", "BIKE", "HORN"}
 
 
 def reading(**kw):

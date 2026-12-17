@@ -29,7 +29,7 @@ Exactly-once never depends on these rules. The simulators' idempotency keys and 
 
 - One worker type (`letter-worker`), **2 replicas**, running every task below. Killing one leaves the other to pick up reassigned work.
 - `hatchet-lite` in Docker Compose. Hatchet uses its own `hatchet` database on our Postgres server.
-- The outbox dispatcher (letter → `letter` run) lives in the API process, not in Hatchet.
+- The outbox dispatcher (`letter_room/outbox.py`) sends letter triggers and `elf:decision` events to Hatchet. It runs as a thread in whatever process hosts it: the dev stack and the pack runner today, the API later. It is not a Hatchet task, because it is what starts Hatchet work.
 
 ```
 letter (durable)
@@ -140,11 +140,11 @@ class CloseApprovalOutput(BaseModel):
 How the ladder runs:
 1. `open_approval` inserts the row, or returns the existing open one. Its output is recorded, so the timestamps are stable across replays.
 2. The parent waits on `or_(UserEventCondition("elf:decision", expression="input.approval_id == '<id>'", scope=case_ref, consider_events_since=created_at), SleepCondition(until remind_at))`.
-3. On the event, the payload is authoritative. The API only pushes it after its conditional `UPDATE … WHERE status='open'` won.
+3. On the event, the payload is authoritative. `approvals.decide()` queues it in the outbox, in the same transaction as its conditional `UPDATE … WHERE status='open'`, and only when that update won.
 4. On a sleep wake, `close_approval(reason=...)` runs as a child, so its answer is recorded. It bumps the escalation level or, at `due_at`, expires the approval, and returns the **final** status. That covers an Elf deciding at the very moment of expiry.
 5. When an approval expires, the letter is **refused** with a kind "we need a little more time" reply, and nothing is built.
 6. Each rung's sleep is computed from the recorded handle (`remind_at - created_at`, …), never from `now()`, so a replay registers the same waits. Each wait has an explicit `signal_key` (`approval:<id>:<rung>`).
-7. If the `elf:decision` push is lost after the database update won, the letter still learns the answer at its next rung, because `close_approval` returns the approval's real status.
+7. If the `elf:decision` push were lost anyway (the outbox makes that unlikely), the letter still learns the answer at its next rung, because `close_approval` returns the approval's real status.
 
 Defaults: remind at 2h, Head Elf at 8h, expire at 24h (`APPROVAL_REMIND_AFTER_S`, `APPROVAL_ESCALATE_AFTER_S`, `APPROVAL_DEADLINE_S`). Tests use 3s / 6s / 9s.
 
@@ -210,8 +210,17 @@ The rate limit value comes from `SLEIGH_BOOKINGS_PER_MINUTE=6` and is shared by 
 ### `stuck_sweeper` (cron, every 5 min)
 
 - **Input:** none.
-- **Output:** `{checked: int, retriggered: list[str]}`.
-- **What it does:** finds letters with no outcome whose run is `FAILED` or `CANCELLED` (or missing), and re-triggers them. The idempotency setting makes double-triggering a still-live letter impossible.
+- **Output:** `SweepResult {checked, restarted: list[str], gave_up: list[str]}`.
+- **What it does:** looks at letters with no outcome that haven't changed for 5 minutes (`SWEEP_QUIET_S`). A letter whose run is `QUEUED` or `RUNNING` is left alone (waiting for an Elf or retrying a slow Workshop is not stuck), and so is one whose trigger is still in the outbox. Otherwise (`FAILED`, `CANCELLED`, `COMPLETED` without an outcome, or no run) it queues a new trigger through the outbox (`trigger_run:<ref>:restart:<n>`). After 3 restarts (`SWEEP_MAX_RESTARTS`) it marks the letter `stuck` for an Elf instead.
+- **Why a restart is safe:** the new run reads the same frozen plan, calls the simulators with the same idempotency keys, and the outcome is write-once. `StatusBasedIdempotencyConfig` accepts a new trigger once the old run is terminal, and refuses one while it is live.
+- **Built:** rules in `letter_room/sweeper.py` (no Hatchet import, tested against the database), cron wrapper in `letter_room/workflows/sweeper.py`. `tests/hatchet/test_intake_and_sweeper.py` cancels a letter mid-build, sweeps, and checks it books exactly once on a new run.
+
+## Getting letters in, and running the pack
+
+- **Intake:** `letters.submit_letter()` stores the letter and its `trigger_run:<case_ref>` outbox row in one transaction. Submitting twice queues one run.
+- **Dispatcher:** claims due rows with `FOR UPDATE SKIP LOCKED`, sends each, marks it sent, and stores the run id on the letter. A failed send backs off (1s, 2s, 4s… up to 5 min). A trigger that collides with a live run counts as sent.
+- **Dev stack** (`python -m letter_room.devstack`): three simulators, two letter workers under a supervisor that restarts a dead one, and the dispatcher. `python -m letter_room.cli` submits letters, lists them, shows a timeline, answers approvals and arms faults.
+- **Pack runner** (`scripts/run_pack.py`): its own database (`letterroom_pack`) and a fresh Hatchet namespace per run, so reruns never meet old runs. It resets the app and the simulators, loads the fault schedule, submits every letter, approves every approval as `pack-runner`, waits for every outcome, checks every fault fired, exports the logs and runs `digest.py`.
 
 ## Not used, and why
 

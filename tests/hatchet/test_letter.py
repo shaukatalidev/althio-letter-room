@@ -4,21 +4,14 @@ Checks the outcome on record, what the simulators actually committed, and the re
 """
 
 import time
-import uuid
 
 import httpx
 import pytest
 
 from letter_room import approvals
 from letter_room.db.conn import connect
-from letter_room.letters import seed_catalog, store_letter
 
 pytestmark = pytest.mark.hatchet
-
-CATALOG = [
-    {"sku": "LTR-KITE", "name": "Blue kite", "stock": 10},
-    {"sku": "LTR-DRUM", "name": "Toy drum", "stock": 10},
-]
 
 
 @pytest.fixture
@@ -26,22 +19,6 @@ def wf(worker):
     from letter_room.workflows import letter  # imported after the test namespace is set
 
     return letter
-
-
-@pytest.fixture
-def new_letter(db_url, sim_urls):
-    for url in sim_urls.values():
-        httpx.post(url + "/admin/reset", json={"catalog": CATALOG, "faults": []}).raise_for_status()
-    with connect(db_url, autocommit=True) as conn:
-        seed_catalog(conn, CATALOG)
-
-    def make(body, child="Test"):
-        ref = f"NP-L{uuid.uuid4().hex[:6].upper()}"
-        with connect(db_url, autocommit=True) as conn:
-            store_letter(conn, ref, child, body, "manual")
-        return ref
-
-    return make
 
 
 def letter_input(ref, body, child="Test"):

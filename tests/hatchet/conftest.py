@@ -5,7 +5,6 @@ These tests need `docker compose up -d` (Postgres + hatchet-lite) and a HATCHET_
 """
 
 import os
-import socket
 import subprocess
 import sys
 import time
@@ -15,6 +14,10 @@ from pathlib import Path
 import httpx
 import pytest
 
+from letter_room.db.conn import connect
+from letter_room.devstack import free_port as _free_port
+from letter_room.devstack import wait_http as _wait_http
+from letter_room.letters import seed_catalog, store_letter
 from letter_room.settings import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -33,24 +36,6 @@ APPROVAL_LADDER = {
     "APPROVAL_ESCALATE_AFTER_S": "6",
     "APPROVAL_DEADLINE_S": "9",
 }
-
-
-def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
-def _wait_http(url: str, timeout: float = 20) -> None:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        try:
-            if httpx.get(url, timeout=1).status_code == 200:
-                return
-        except httpx.HTTPError:
-            pass
-        time.sleep(0.2)
-    raise RuntimeError(f"{url} never became healthy")
 
 
 @pytest.fixture(scope="session")
@@ -148,8 +133,40 @@ class WorkerHarness:
 
 
 @pytest.fixture(scope="session")
-def worker(hatchet_ready, db_url, sim_urls, tmp_path_factory):
+def dispatcher(hatchet_ready, db_url):
+    """Sends outbox rows (letter triggers, Elf decisions) to Hatchet, as the API will."""
+    from letter_room.outbox import Dispatcher
+
+    d = Dispatcher(db_url, every_s=0.2).start()
+    yield d
+    d.stop()
+
+
+@pytest.fixture(scope="session")
+def worker(hatchet_ready, dispatcher, db_url, sim_urls, tmp_path_factory):
     harness = WorkerHarness(db_url, sim_urls, tmp_path_factory.mktemp("worker"))
     harness.start()
     yield harness
     harness.stop()
+
+
+CATALOG = [
+    {"sku": "LTR-KITE", "name": "Blue kite", "stock": 10},
+    {"sku": "LTR-DRUM", "name": "Toy drum", "stock": 10},
+]
+
+
+@pytest.fixture
+def new_letter(db_url, sim_urls):
+    for url in sim_urls.values():
+        httpx.post(url + "/admin/reset", json={"catalog": CATALOG, "faults": []}).raise_for_status()
+    with connect(db_url, autocommit=True) as conn:
+        seed_catalog(conn, CATALOG)
+
+    def make(body, child="Test"):
+        ref = f"NP-L{uuid.uuid4().hex[:6].upper()}"
+        with connect(db_url, autocommit=True) as conn:
+            store_letter(conn, ref, child, body, "manual")
+        return ref
+
+    return make

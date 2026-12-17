@@ -1,8 +1,9 @@
 """An Elf answers an approval. Used by the API, the pack runner and tests.
 
 The database decides who wins: a conditional UPDATE that only an open approval passes.
-Only the winner pushes `elf:decision` to wake the letter. If that push is lost, the letter
-still finds out at its next timer, because close_approval reads the approval's real status.
+Only the winner queues `elf:decision`, in the same transaction, through the outbox, so a
+crash after the commit can't lose the push. Even if it were lost, the letter would still
+find out at its next timer, because close_approval reads the approval's real status.
 """
 
 from dataclasses import dataclass
@@ -10,6 +11,7 @@ from dataclasses import dataclass
 from psycopg import Connection
 from psycopg.types.json import Jsonb
 
+from letter_room import outbox
 from letter_room.workflows.models import ElfDecision
 
 ELF_DECISION_EVENT = "elf:decision"
@@ -29,7 +31,6 @@ def decide(
     decision: str,
     decided_by: str,
     note: str | None = None,
-    hatchet=None,
 ) -> DecideResult:
     assert decision in ("approved", "rejected")
     with conn.transaction():
@@ -56,6 +57,19 @@ def decide(
                    WHERE case_ref = %s AND step = 'approval'""",
                 (Jsonb({"decision": decision, "decided_by": decided_by}), row["case_ref"]),
             )
+            payload = ElfDecision(
+                approval_id=approval_id,
+                case_ref=row["case_ref"],
+                decision=decision,
+                decided_by=decided_by,
+                note=note,
+            )
+            outbox.enqueue(
+                conn,
+                "push_event",
+                f"push_event:{ELF_DECISION_EVENT}:{approval_id}",
+                {"key": ELF_DECISION_EVENT, "data": payload.model_dump(), "scope": row["case_ref"]},
+            )
         else:
             row = conn.execute(
                 """SELECT case_ref, status, decided_by, decided_at FROM app.approvals
@@ -71,14 +85,4 @@ def decide(
                 row["decided_at"] and row["decided_at"].isoformat(),
             )
 
-    if hatchet is None:
-        from letter_room.workflows.client import hatchet
-    payload = ElfDecision(
-        approval_id=approval_id,
-        case_ref=row["case_ref"],
-        decision=decision,
-        decided_by=decided_by,
-        note=note,
-    )
-    hatchet.events.push(ELF_DECISION_EVENT, payload.model_dump(), scope=row["case_ref"])
     return DecideResult(True, decision, decided_by, row["decided_at"].isoformat())

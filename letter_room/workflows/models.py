@@ -125,7 +125,7 @@ class ApprovalHandle(BaseModel):
 
 
 class ElfDecision(BaseModel):
-    """Payload of the `elf:decision` event, scope = case_ref. Pushed only after the
+    """Payload of the `elf:decision` event, scope = case_ref. Queued only after the
     conditional UPDATE that closed the approval won, so it is authoritative."""
 
     approval_id: str

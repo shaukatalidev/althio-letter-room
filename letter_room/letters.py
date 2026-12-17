@@ -2,6 +2,7 @@
 
 from psycopg import Connection
 
+from letter_room import outbox
 from letter_room.workflows.models import LetterInput
 
 
@@ -30,6 +31,24 @@ def store_letter(
             (case_ref,),
         )
     return row is not None
+
+
+def submit_letter(
+    conn: Connection, case_ref: str, child_name: str, body: str, source: str = "api"
+) -> bool:
+    """Store a letter and queue its run in one transaction. Safe to call twice: a letter
+    already on file is left as it was, and its run is queued only once."""
+    with conn.transaction():
+        new = store_letter(conn, case_ref, child_name, body, source)
+        outbox.enqueue(
+            conn,
+            "trigger_run",
+            f"trigger_run:{case_ref}",
+            LetterInput(
+                case_ref=case_ref, child_name=child_name, body=body, source=source
+            ).model_dump(),
+        )
+    return new
 
 
 def letter_input(conn: Connection, case_ref: str) -> LetterInput:
