@@ -1,5 +1,5 @@
-"""Run the whole system on this machine: three simulators, two supervised letter workers and
-the outbox dispatcher. Postgres and hatchet-lite come from `docker compose up -d`.
+"""Run the whole system on this machine: three simulators, two supervised letter workers,
+the outbox dispatcher and the desk API. Postgres and hatchet-lite come from `docker compose up -d`.
 
     python -m letter_room.devstack
 
@@ -213,10 +213,21 @@ def main(argv: list[str] | None = None) -> int:
     stack = Stack(db_url, log_dir, sim_ports=ports, llm_mode=args.llm)
     stack.start()
     dispatcher = Dispatcher(db_url).start()
+    api_port = int(os.environ.get("API_PORT", "8000"))
+    api = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "letter_room.api.app:app"]
+        + ["--port", str(api_port), "--log-level", "warning"],
+        cwd=ROOT,
+        env={**stack.worker_env, "DATABASE_URL": db_url},
+        stdout=(log_dir / "api.log").open("w"),
+        stderr=subprocess.STDOUT,
+    )
+    wait_http(f"http://127.0.0.1:{api_port}/api/health")
     print(
         "\nThe Letter Room is running.\n"
         + "".join(f"  {s:<9} {u}\n" for s, u in stack.sim_urls.items())
         + f"  workers   {len(stack.workers)} (restarted if they die), LLM_MODE={args.llm}\n"
+        f"  desk API  http://localhost:{api_port}/api  (desk: cd web && npm run dev)\n"
         f"  logs      {log_dir}\n"
         "  Hatchet   http://localhost:8888\n\n"
         "Try: python -m letter_room.cli submit --child Ada 'Please may I have a blue kite'\n"
@@ -230,6 +241,7 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         pass
     print("stopping…")
+    api.terminate()
     dispatcher.stop()
     stack.stop()
     return 0

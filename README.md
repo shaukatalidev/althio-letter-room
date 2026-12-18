@@ -65,7 +65,8 @@ These commands are being built. This section will be updated as each one lands. 
 ```bash
 docker compose up -d                       # Postgres + hatchet-lite
 # put a Hatchet API token in .env as HATCHET_CLIENT_TOKEN (from the Hatchet UI, :8888)
-python -m letter_room.devstack             # 3 simulators, 2 supervised workers, outbox dispatcher
+python -m letter_room.devstack             # 3 simulators, 2 supervised workers, outbox dispatcher, desk API (:8000)
+cd web && npm install && npm run dev       # the Elf's desk: http://localhost:5173
 
 python -m letter_room.cli reset            # empty state, demo catalog
 python -m letter_room.cli submit --child Ada "Please may I have a blue kite"

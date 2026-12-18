@@ -102,6 +102,20 @@ v3 scored 46/46 on its recorded run and on two more live runs with no letter fli
 **Cost:** four one-line calls in production code. With the variable unset, each is one `os.environ.get`. Nothing in the deployment sets it.
 **And a chaos loop on top**, seeded and opt-in, for the moments I didn't think to name. It fails if no kill landed on work in progress, so a quiet run can't pass by accident.
 
+## 25. Live updates say what changed, not what it changed to
+**Chose:** SSE messages carry only `{id, case_ref, type}`; the desk refetches the queries they touch. Postgres `NOTIFY` on every event insert, one `LISTEN` in the API, replay from `app.events` on reconnect.
+**Why:** one copy of the data model (the API's), so the live view and a page reload can't disagree. Refetching a letter is one indexed query. Ids make reconnects lossless for free.
+**Cost:** a busy letter causes a few refetches a second, so they're batched every 250ms. If the desk had hundreds of Elves, pushing deltas would be worth it.
+
+## 26. No login on the desk
+**Chose:** no accounts and no name picker; every decision is recorded as made by "elf".
+**Why:** the take-home has one Elf, and a fake login would be decoration. The parts that matter for many Elves are built and tested: first answer wins in the database, a later one gets 409 with who and when, and the event log records the actor.
+**Next step:** put the desk behind the company's single sign-on and record the signed-in name in `decided_by`.
+
+## 27. Plain Tailwind, no component kit
+**Chose:** React + Vite + TanStack Router (state in the URL) + TanStack Query (server state) + Tailwind, with a handful of hand-written components, as the HLD planned, minus shadcn.
+**Why:** five pages need a chip, a button and a few empty/error states. A component kit would be more code to read than to write.
+
 ## What I learned about Hatchet
 
 Measured with `scripts/spikes/hatchet_spike.py` against `hatchet-lite` and SDK 2.1.1. Details are in `docs/workflows.md`.

@@ -1,0 +1,75 @@
+@import "tailwindcss";
+
+/* Frosty paper, pine ink, and airmail red/blue for the two things an Elf scans for:
+   red = needs you, blue = on its way. Green only ever means booked. */
+@theme {
+  --color-paper: #eef2f0;
+  --color-card: #ffffff;
+  --color-ink: #1d2b27;
+  --color-muted: #5b6b66;
+  --color-line: #d3dbd8;
+  --color-airmail-red: #c3303a;
+  --color-airmail-blue: #24508f;
+  --color-booked: #2f7d4f;
+  --color-amber: #9a6100;
+
+  --font-sans: "Atkinson Hyperlegible", ui-sans-serif, system-ui, sans-serif;
+  --font-hand: "Patrick Hand", "Comic Neue", ui-rounded, cursive;
+}
+
+html {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-airmail-blue);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* The airmail envelope edge: the desk's one piece of decoration. */
+.airmail {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--color-airmail-red) 0 14px,
+    #fff 14px 22px,
+    var(--color-airmail-blue) 22px 36px,
+    #fff 36px 44px
+  );
+}
+
+.airmail-frame {
+  padding: 8px;
+  border-radius: 6px;
+}
+
+.skeleton {
+  background: linear-gradient(90deg, #e2e8e5 0%, #f2f5f4 50%, #e2e8e5 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+  border-radius: 4px;
+}
+
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+/* A row that just changed gets a brief wash, so new work is noticed without a toast. */
+.just-changed {
+  animation: wash 2.4s ease-out;
+}
+
+@keyframes wash {
+  from { background-color: #dfe8f6; }
+  to { background-color: transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton, .just-changed { animation: none; }
+}
