@@ -9,6 +9,7 @@ that dies (the `kill_worker_after_commit` fault SIGKILLs it) is started again, a
 orchestrator would. Its unfinished work moves to the other worker in the meantime.
 """
 
+import json
 import logging
 import os
 import signal
@@ -26,6 +27,7 @@ import httpx
 from letter_room.sims.config import SERVICES
 
 ROOT = Path(__file__).resolve().parents[1]
+DEMO_CATALOG = ROOT / "letter_room" / "demo_catalog.json"
 WEB = ROOT / "web"
 WEB_PORT = 5173
 log = logging.getLogger("letter_room.devstack")
@@ -204,7 +206,8 @@ class Stack:
 def main(argv: list[str] | None = None) -> int:
     import argparse
 
-    from letter_room.db.conn import database_url
+    from letter_room.admin import reset_app
+    from letter_room.db.conn import connect, database_url
     from letter_room.db.migrate import migrate
     from letter_room.outbox import Dispatcher
     from letter_room.settings import load_dotenv
@@ -236,6 +239,19 @@ def main(argv: list[str] | None = None) -> int:
     log_dir = ROOT / ".devstack" / "logs"
     stack = Stack(db_url, log_dir, sim_ports=ports, llm_mode=args.llm)
     stack.start()
+    # A fresh database has no toys, and nothing can be granted from an empty catalog. The
+    # Stockroom's inventory is checked too: a reset that stopped halfway leaves it empty.
+    with connect(db_url) as conn:
+        no_catalog = any(
+            conn.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone() is None
+            for table in ("app.catalog", "sim.inventory")
+        )
+    if no_catalog:
+        catalog = json.loads(DEMO_CATALOG.read_text())["items"]
+        with connect(db_url) as conn:
+            reset_app(conn, catalog)
+        stack.reset_sims(catalog, [])
+        log.info("the catalog or the stockroom was empty; loaded the demo catalog")
     dispatcher = Dispatcher(db_url).start()
     api = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "letter_room.api.app:app"]

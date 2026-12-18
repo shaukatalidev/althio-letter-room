@@ -21,10 +21,10 @@ up: setup infra token ## Start everything: Postgres, Hatchet, simulators, worker
 down: ## Stop Postgres and Hatchet, keeping their data
 	docker compose down
 
-clean: ## Stop and delete Postgres and Hatchet data (the next `make up` starts empty)
+clean: ## Stop and delete Postgres and Hatchet data (the next `make up` starts fresh)
 	docker compose down -v
 
-reset: setup infra ## Empty the letters and load the demo catalog
+reset: setup infra ## Empty the letters and load the demo catalog (while make up is running)
 	$(BIN)/python -m letter_room.cli reset
 
 setup: .env $(VENV)/.installed web/node_modules/.package-lock.json ## Install Python and desk dependencies

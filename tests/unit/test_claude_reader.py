@@ -62,6 +62,12 @@ def test_the_schema_only_allows_catalog_skus_or_null():
     assert set(schema["required"]) == set(schema["properties"])
 
 
+def test_an_empty_catalog_allows_only_null_not_an_empty_enum():
+    # The API rejects `"enum": []` as an invalid schema.
+    schema = claude_reader.reading_schema([])
+    assert schema["properties"]["items"]["items"]["properties"]["sku"] == {"type": "null"}
+
+
 def test_the_request_is_the_same_whatever_the_catalog_order():
     a = claude_reader.build_request("A drum", CATALOG)
     b = claude_reader.build_request("A drum", list(reversed(CATALOG)))

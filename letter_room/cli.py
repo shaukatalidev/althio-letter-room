@@ -39,11 +39,15 @@ def sim_url(service: str) -> str:
 def cmd_reset(args) -> None:
     catalog = json.loads(Path(args.catalog).read_text())["items"]
     migrate()
+    # The simulators first: if they aren't running, nothing has been changed yet.
+    for s in SERVICES:
+        try:
+            r = httpx.post(sim_url(s) + "/admin/reset", json={"catalog": catalog, "faults": []})
+        except httpx.ConnectError:
+            sys.exit(f"The {s} isn't running at {sim_url(s)}. Start the stack first (make up).")
+        r.raise_for_status()
     with connect() as conn:
         reset_app(conn, catalog)
-    for s in SERVICES:
-        r = httpx.post(sim_url(s) + "/admin/reset", json={"catalog": catalog, "faults": []})
-        r.raise_for_status()
     print(f"Reset. Catalog: {', '.join(i['sku'] for i in catalog)}")
 
 

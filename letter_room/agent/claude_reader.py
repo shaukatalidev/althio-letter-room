@@ -48,7 +48,8 @@ def reading_schema(catalog: list[CatalogItem]) -> dict[str, Any]:
     item = {
         "type": "object",
         "properties": {
-            "sku": _nullable({"type": "string", "enum": skus}),
+            # The API refuses an empty enum; with no catalog, no toy can be named.
+            "sku": _nullable({"type": "string", "enum": skus}) if skus else {"type": "null"},
             "asked_for": {"type": "string"},
             "qty": {"type": "integer"},
         },

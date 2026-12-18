@@ -144,10 +144,10 @@ Updates are live. Every event row fires a Postgres `NOTIFY`, the API holds one `
 make help          # every target
 make up            # everything; LLM=live for Claude
 make down          # stop Postgres and Hatchet, keep the data
-make clean         # delete their data too; the next `make up` starts empty
-make reset         # empty the letters, load the demo catalog
-make test          # unit + integration (153) and the desk's tests (8); needs Postgres
-make test-all      # also the tests on a real Hatchet engine (181 in all)
+make clean         # delete their data too; the next `make up` starts fresh, with the demo catalog
+make reset         # empty the letters, reload the demo catalog (while make up runs)
+make test          # unit + integration (154) and the desk's tests (8); needs Postgres
+make test-all      # also the tests on a real Hatchet engine (182 in all)
 make crash         # the crash suite and the chaos loop
 make engine        # restart hatchet-lite while a letter waits for an Elf
 make eval          # score the reader (replays recorded answers, no key)
