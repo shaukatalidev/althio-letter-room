@@ -19,6 +19,7 @@ from letter_room.devstack import free_port as _free_port
 from letter_room.devstack import wait_http as _wait_http
 from letter_room.letters import seed_catalog, store_letter
 from letter_room.settings import load_dotenv
+from tests.conftest import fresh_database
 
 ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT / ".env")
@@ -36,6 +37,14 @@ APPROVAL_LADDER = {
     "APPROVAL_ESCALATE_AFTER_S": "6",
     "APPROVAL_DEADLINE_S": "9",
 }
+
+
+@pytest.fixture(scope="session")
+def db_url():
+    """Not the session database the unit and integration tests share: their catalog rows
+    (several kites) would turn the kite letters here into questions for an Elf."""
+    with fresh_database() as url:
+        yield url
 
 
 @pytest.fixture(scope="session")

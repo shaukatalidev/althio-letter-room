@@ -1,4 +1,5 @@
 import uuid
+from contextlib import contextmanager
 
 import psycopg
 import pytest
@@ -8,9 +9,9 @@ from letter_room.db.conn import connect, database_url
 from letter_room.db.migrate import migrate
 
 
-@pytest.fixture(scope="session")
-def db_url():
-    """A fresh, migrated database for this test session, dropped afterwards."""
+@contextmanager
+def fresh_database():
+    """A new, migrated database, dropped afterwards."""
     base = database_url()
     try:
         admin = psycopg.connect(base, autocommit=True, connect_timeout=3)
@@ -27,6 +28,14 @@ def db_url():
     finally:
         admin.execute(f'DROP DATABASE "{name}" WITH (FORCE)')
         admin.close()
+
+
+@pytest.fixture(scope="session")
+def db_url():
+    """A fresh database for this test session. tests/hatchet gets its own, so rows other tests
+    leave behind (an extra kite in the catalog, say) can't change what a letter means there."""
+    with fresh_database() as url:
+        yield url
 
 
 @pytest.fixture

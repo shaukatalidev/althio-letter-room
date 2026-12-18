@@ -116,6 +116,16 @@ v3 scored 46/46 on its recorded run and on two more live runs with no letter fli
 **Chose:** React + Vite + TanStack Router (state in the URL) + TanStack Query (server state) + Tailwind, with a handful of hand-written components, as the HLD planned, minus shadcn.
 **Why:** five pages need a chip, a button and a few empty/error states. A component kit would be more code to read than to write.
 
+## 28. `make up` runs the app on the host, not in containers
+**Chose:** Docker runs only Postgres and hatchet-lite. `make up` installs a venv and the desk's packages, makes a Hatchet token with `hatchet-admin` inside the container, and runs the dev stack (simulators, supervised workers, dispatcher, desk API, desk) in the foreground.
+**Why:**
+- The dev stack is the same code the pack runner and the Hatchet tests use, so `make up` runs what's tested.
+- Its supervisor restarts a worker the `kill_worker_after_commit` fault kills, and that is tested too. Containers would need a second, untested way of doing it.
+- Making the token automatically removes the only manual step, copying it from the Hatchet UI. A token that no longer works (after `make clean`) is replaced.
+
+**Cost:** a clean clone needs Python 3.12 and Node 20 as well as Docker.
+**Next step:** a Dockerfile per process and a compose profile, with compose's `restart` doing the supervisor's job.
+
 ## What I learned about Hatchet
 
 Measured with `scripts/spikes/hatchet_spike.py` against `hatchet-lite` and SDK 2.1.1. Details are in `docs/workflows.md`.

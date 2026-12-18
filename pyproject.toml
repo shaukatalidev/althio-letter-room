@@ -14,6 +14,13 @@ dependencies = [
     "uvicorn[standard]>=0.30",
 ]
 
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["letter_room*"]
+
 [dependency-groups]
 dev = ["pytest", "ruff"]
 

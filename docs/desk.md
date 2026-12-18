@@ -1,11 +1,12 @@
 # The Elf's desk
 
-A React app (`web/`) over a small FastAPI layer (`letter_room/api/`). It lets an Elf see what needs her, decide approvals, and watch letters travel through the Letter Room live.
+A React app (`web/`) over a small FastAPI layer (`letter_room/api/`). It lets an Elf see what needs them, decide approvals, and watch letters travel through the Letter Room live.
 
 ```bash
-python -m letter_room.devstack     # simulators, workers, dispatcher and the API on :8000
-cd web && npm install && npm run dev   # http://localhost:5173 (proxies /api to :8000)
+make up    # everything, the desk at http://localhost:5173 (it proxies /api to :8000)
 ```
+
+Without make: `python -m letter_room.devstack` for the simulators, workers, dispatcher and the API on :8000 (`--web` also serves the desk), or `cd web && npm run dev` for the desk on its own.
 
 ## Pages
 

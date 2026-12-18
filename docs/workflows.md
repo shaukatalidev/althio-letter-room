@@ -258,7 +258,7 @@ The rate limit value comes from `SLEIGH_BOOKINGS_PER_MINUTE=6` and is shared by 
 
 - **Intake:** `letters.submit_letter()` stores the letter and its `trigger_run:<case_ref>` outbox row in one transaction. Submitting twice queues one run.
 - **Dispatcher:** claims due rows with `FOR UPDATE SKIP LOCKED`, sends each, marks it sent, and stores the run id on the letter. A failed send backs off (1s, 2s, 4s… up to 5 min). A trigger that collides with a live run counts as sent.
-- **Dev stack** (`python -m letter_room.devstack`): three simulators, two letter workers under a supervisor that restarts a dead one, and the dispatcher. `python -m letter_room.cli` submits letters, lists them, shows a timeline, answers approvals and arms faults.
+- **Dev stack** (`python -m letter_room.devstack`): three simulators, two letter workers under a supervisor that restarts a dead one, the dispatcher, the desk API and, with `--web`, the desk. `make up` starts it after Docker and the Hatchet token. `python -m letter_room.cli` submits letters, lists them, shows a timeline, answers approvals and arms faults.
 - **Pack runner** (`scripts/run_pack.py`): its own database (`letterroom_pack`) and a fresh Hatchet namespace per run, so reruns never meet old runs. It resets the app and the simulators, loads the fault schedule, submits every letter, approves every approval as `pack-runner`, waits for every outcome, checks every fault fired, exports the logs and runs `digest.py`.
 
 ## Not used, and why
